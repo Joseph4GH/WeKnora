@@ -83,7 +83,7 @@
 
 | 页面 | 本轮处理 | 依据 |
 | --- | --- | --- |
-| [WeKnora 产品介绍](../website-docs/01-getting-started/01-introduction.md) | 保留 | 本轮沿用正文，参加整站链接、锚点与构建检查。 |
+| [RDKM 产品介绍](../website-docs/01-getting-started/01-introduction.md) | 保留 | 本轮沿用正文，参加整站链接、锚点与构建检查。 |
 | [安装部署](../website-docs/01-getting-started/02-installation.md) | 本轮更新 | 校正 Compose 带 v 的镜像标签及 Helm 默认应用版本。 |
 | [快速上手](../website-docs/01-getting-started/03-quickstart.md) | 本轮更新 | 明确首个管理员由部署负责人在受控入口完成注册。 |
 | [配置详解](../website-docs/01-getting-started/04-configuration.md) | 沿用本版已合入的修订 | 保留数据库连接池、ASR 和首次管理员邮箱的配置说明。 |
@@ -120,7 +120,7 @@
 | [飞书云盘接入](../website-docs/03-features/24-feishu-drive.md) | 保留 | 本轮沿用正文，参加整站链接、锚点与构建检查。 |
 | [Seafile 接入](../website-docs/03-features/25-seafile.md) | 保留 | 本轮沿用正文，参加整站链接、锚点与构建检查。 |
 | [Nextcloud 数据源](../website-docs/03-features/26-nextcloud.md) | 本轮更新 | 将新增的独立指南整理为中文，保留英文锚点、配置边界、同步语义和测试入口。 |
-| [WeKnora 助手](../website-docs/03-features/26-weknora-assistant.md) | 保留 | 本轮沿用正文，参加整站链接、锚点与构建检查。 |
+| [RDKM 助手](../website-docs/03-features/26-weknora-assistant.md) | 保留 | 本轮沿用正文，参加整站链接、锚点与构建检查。 |
 | [自动化](../website-docs/03-features/27-automations.md) | 保留 | 本轮沿用正文，参加整站链接、锚点与构建检查。 |
 | [执行权限与审批](../website-docs/03-features/28-agent-permissions.md) | 保留 | 本轮沿用正文，参加整站链接、锚点与构建检查。 |
 | [API 总览](../website-docs/04-api/01-api-overview.md) | 保留 | 本轮沿用正文，参加整站链接、锚点与构建检查。 |
@@ -140,10 +140,10 @@
 | [API 参考：系统与平台管理](../website-docs/04-api/02-api-system.md) | 沿用本版已合入的修订 | 保留运行时资料进度和 Wiki 批量启动条件。 |
 | [API 参考：租户（空间）与成员](../website-docs/04-api/02-api-tenant.md) | 保留 | 本轮沿用正文，参加整站链接、锚点与构建检查。 |
 | [Web 前端（frontend/）](../website-docs/05-clients/01-frontend.md) | 沿用本版已合入的修订 | 保留主应用与嵌入页各自的国际化说明。 |
-| [WeKnora CLI（weknora 命令行工具）](../website-docs/05-clients/02-cli.md) | 保留 | 本轮沿用正文，参加整站链接、锚点与构建检查。 |
+| [RDKM CLI（weknora 命令行工具）](../website-docs/05-clients/02-cli.md) | 保留 | 本轮沿用正文，参加整站链接、锚点与构建检查。 |
 | [Go SDK](../website-docs/05-clients/03-go-sdk.md) | 保留 | 本轮沿用正文，参加整站链接、锚点与构建检查。 |
 | [微信小程序客户端](../website-docs/05-clients/04-miniprogram.md) | 保留 | 本轮沿用正文，参加整站链接、锚点与构建检查。 |
-| [桌面客户端（WeKnora Lite Desktop）](../website-docs/05-clients/05-desktop.md) | 保留 | 本轮沿用正文，参加整站链接、锚点与构建检查。 |
+| [桌面客户端（RDKM Lite Desktop）](../website-docs/05-clients/05-desktop.md) | 保留 | 本轮沿用正文，参加整站链接、锚点与构建检查。 |
 | [Chrome 插件（知识管理助手）](../website-docs/05-clients/06-chrome-extension.md) | 保留 | 本轮沿用正文，参加整站链接、锚点与构建检查。 |
 | [Claw Skill](../website-docs/05-clients/07-claw-skill.md) | 保留 | 本轮沿用正文，参加整站链接、锚点与构建检查。 |
 | [DeepSeek Harness 插件](../website-docs/05-clients/08-deepseek-harness.md) | 保留 | 本轮沿用正文，参加整站链接、锚点与构建检查。 |

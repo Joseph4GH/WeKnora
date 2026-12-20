@@ -1,10 +1,10 @@
-# WeKnora v0.9.1 发布通知
+# RDKM v0.9.1 发布通知
 
 以下文案供版本标签、镜像和官网图文均上线后使用。
 
 ## 中文用户群
 
-📢 WeKnora v0.9.1 发布了！这次有四处变化可以直接试。
+📢 RDKM v0.9.1 发布了！这次有四处变化可以直接试。
 
 1. **对着输入框说话。** 给智能体开启「语音上传」、配好语音识别模型，按住麦克风说话，松开就会得到文字。人名、数字可以改好再发。
 2. **你登录，智能体接着办。** 沙箱桌面和智能体共用当前会话的浏览器。遇到登录页，你在桌面上登录，它接着用刚才的页面完成任务。
@@ -22,11 +22,11 @@ docker compose --profile full pull --policy always
 docker compose --profile full up -d
 ```
 
-遇到问题欢迎在群内交流，或到 GitHub 反馈。也欢迎分享你们怎么用 WeKnora。[GitHub Issues](https://github.com/Tencent/WeKnora/issues) · [社区使用案例](https://github.com/Tencent/WeKnora/issues/4801)
+遇到问题欢迎在群内交流，或到 GitHub 反馈。也欢迎分享你们怎么用 RDKM。[GitHub Issues](https://github.com/Tencent/WeKnora/issues) · [社区使用案例](https://github.com/Tencent/WeKnora/issues/4801)
 
 ## GitHub Release 标题
 
-WeKnora v0.9.1 · Voice input, sandbox browsers, credential vault and image search
+RDKM v0.9.1 · Voice input, sandbox browsers, credential vault and image search
 
 ## GitHub Release 正文
 
@@ -62,6 +62,6 @@ Tell us how your team uses WeKnora. 欢迎分享你们的使用场景。[社区�
 
 ## 社区 Issue 跟帖短版
 
-WeKnora v0.9.1 adds hold-to-talk dictation and sandbox browser handoff. A personal credential vault lets you choose a saved login for a site when an agent needs it. Global search now opens the matching passage, and the retrieval API accepts images. How does your team use WeKnora? [Release notes](https://github.com/Tencent/WeKnora/releases/tag/v0.9.1)
+RDKM v0.9.1 adds hold-to-talk dictation and sandbox browser handoff. A personal credential vault lets you choose a saved login for a site when an agent needs it. Global search now opens the matching passage, and the retrieval API accepts images. How does your team use RDKM? [Release notes](https://github.com/Tencent/WeKnora/releases/tag/v0.9.1)
 
-WeKnora v0.9.1 可以按住说话写消息，在沙箱登录后让智能体继续操作，也可以从搜索结果直接跳到原文。常用网站的账号可以存进个人凭据保险库，下次登录时直接选用。做集成的朋友还可以试试以图查图的检索接口。欢迎分享你们的使用场景。[中文图文](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1)
+RDKM v0.9.1 可以按住说话写消息，在沙箱登录后让智能体继续操作，也可以从搜索结果直接跳到原文。常用网站的账号可以存进个人凭据保险库，下次登录时直接选用。做集成的朋友还可以试试以图查图的检索接口。欢迎分享你们的使用场景。[中文图文](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1)

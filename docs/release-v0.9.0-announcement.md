@@ -4,9 +4,9 @@
 
 ## 中文群通知
 
-WeKnora v0.9.0 来了！这一版新增助手、多智能体协作、自动化任务和执行权限控制：
+RDKM v0.9.0 来了！这一版新增助手、多智能体协作、自动化任务和执行权限控制：
 
-1. **WeKnora 助手**：解答 WeKnora 的版本、功能和配置问题，结合当前页面，以你的身份创建智能体、设置定时任务、整理知识和调整配置。
+1. **RDKM 助手**：解答 RDKM 的版本、功能和配置问题，结合当前页面，以你的身份创建智能体、设置定时任务、整理知识和调整配置。
 2. **多智能体协作**：把搜集、整理、核对分给多个智能体同时处理，分别查看进度和结果。
 3. **自动化**：设置一次性或周期计划，定时生成摘要、整理资料；从运行记录查看结果和待审批操作。
 4. **执行权限与审批**：选择只读、修改前确认或自动执行，确认前查看具体操作；删除等高影响操作仍须批准。
@@ -29,9 +29,9 @@ docker compose --profile full up -d
 
 ## GitHub Release
 
-Title: WeKnora v0.9.0 — Assistant, multi-agent collaboration and automations
+Title: RDKM v0.9.0 — Assistant, multi-agent collaboration and automations
 
-WeKnora v0.9.0 adds a workspace assistant. Open it beside the logo to ask about WeKnora or work from the page you are on: create agents, schedule recurring tasks, organize knowledge and adjust settings through conversation. Multiple agents can work on separate tasks at the same time, and automations run tasks on a schedule. Choose read-only, confirm-before-write or automatic execution, and review operations that require approval. This release also adds workspace model defaults, optional per-user sandbox reuse, managed background shell jobs, configurable image pipelines and broader datasource improvements.
+RDKM v0.9.0 adds a workspace assistant. Open it beside the logo to ask about RDKM or work from the page you are on: create agents, schedule recurring tasks, organize knowledge and adjust settings through conversation. Multiple agents can work on separate tasks at the same time, and automations run tasks on a schedule. Choose read-only, confirm-before-write or automatic execution, and review operations that require approval. This release also adds workspace model defaults, optional per-user sandbox reuse, managed background shell jobs, configurable image pipelines and broader datasource improvements.
 
 https://github.com/user-attachments/assets/de0e490a-e738-405e-bb3a-64b63edd7278
 
