@@ -155,8 +155,8 @@ export default {
     pinned: '已置頂'
   },
   platform: {
-    subtitle: '大型語言模型驅動的企業級知識框架',
-    description: 'RAG 檢索、智慧代理推論、Wiki 知識庫，讓文件真正被理解和運用',
+    subtitle: '面向軟硬體研發的知識管理系統',
+    description: '匯聚研發文件、設計規範、排障經驗與程式碼知識，讓團隊知識可檢索、可問答、可傳承',
     rag: 'RAG 增強生成',
     agent: 'ReAct 智慧代理',
     wiki: 'Wiki 知識庫',
@@ -601,8 +601,8 @@ export default {
     reopen: '新手引導',
     steps: {
       assistant: {
-        title: '認識 WeKnora 助手',
-        desc: '可以詢問 WeKnora 的版本、功能與設定，也可以結合目前頁面，以你的身分建立智慧代理、設定定時任務或整理知識。'
+        title: '認識 RDKM 助手',
+        desc: '可以詢問 RDKM 的版本、功能與設定，也可以結合目前頁面，以你的身分建立智慧代理、設定定時任務或整理知識。'
       },
       done: {
         title: '一切就緒',
@@ -626,10 +626,10 @@ export default {
       },
       knowledge: {
         title: '建立你的知識庫',
-        desc: '知識庫是一切的起點：上傳文件、網頁或 FAQ，WeKnora 會自動解析並建立索引。點擊這裡進入知識庫。'
+        desc: '知識庫是一切的起點：上傳文件、網頁或 FAQ，RDKM 會自動解析並建立索引。點擊這裡進入知識庫。'
       },
       welcome: {
-        title: '歡迎使用 WeKnora',
+        title: '歡迎使用 RDKM',
         desc: '只需幾步，帶你快速了解知識庫、對話與智慧代理的核心用法。點擊「下一步」開始。'
       }
     }

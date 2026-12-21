@@ -3,7 +3,7 @@
 .resource-card-grid() {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
-  gap: 10px;
+  gap: 12px;
   align-items: stretch;
 }
 
@@ -14,19 +14,20 @@
   box-sizing: border-box;
   min-width: 0;
   min-height: 132px;
-  padding: 12px;
+  padding: 14px;
   border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-md);
+  border-left: 3px solid var(--rdkm-line);
+  border-radius: 0;
   background: var(--td-bg-color-container);
   cursor: pointer;
-  transition: border-color var(--app-motion-fast) ease, box-shadow var(--app-motion-fast) ease;
+  transition: border-color var(--app-motion-fast) ease, box-shadow var(--app-motion-fast) ease, transform var(--app-motion-fast) ease;
 
   @media (hover: hover) and (pointer: fine) {
     &:hover {
       border-color: var(--td-component-border);
-      box-shadow:
-        0 1px 2px color-mix(in srgb, var(--td-text-color-primary) 3%, transparent),
-        0 3px 10px color-mix(in srgb, var(--td-text-color-primary) 4%, transparent);
+      border-left-color: var(--td-brand-color);
+      box-shadow: 4px 4px 0 color-mix(in srgb, var(--rdkm-ink) 7%, transparent);
+      transform: translate(-1px, -1px);
     }
   }
   &:focus-visible {
@@ -52,7 +53,7 @@
     min-width: 0;
     color: var(--td-text-color-primary);
     font-size: var(--app-text-base);
-    font-weight: 600;
+    font-weight: 700;
     line-height: 20px;
     white-space: nowrap;
     overflow: hidden;
@@ -252,12 +253,16 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 8px;
-  padding: 4px 4px 2px;
+  margin-top: 10px;
+  padding: 4px 2px 4px 9px;
+  border-left: 2px solid var(--rdkm-red);
   color: var(--td-text-color-secondary);
-  font-size: var(--app-text-sm);
-  font-weight: 500;
-  line-height: 20px;
+  font-family: var(--rdkm-font-mono);
+  font-size: var(--app-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  line-height: 18px;
   cursor: pointer;
   user-select: none;
   &:first-child { margin-top: 0; }

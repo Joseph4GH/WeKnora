@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
+  <g fill="none" stroke="#14161A" stroke-width="9">
+    <ellipse cx="120" cy="106" rx="98" ry="36" transform="rotate(-32 120 106)"/>
+    <ellipse cx="120" cy="106" rx="98" ry="36" transform="rotate(32 120 106)"/>
+  </g>
+  <rect x="15" y="143" width="13" height="13" fill="#E4002B" transform="rotate(-32 21.5 149.5)"/>
+  <rect x="212" y="54" width="13" height="13" fill="#14161A" transform="rotate(32 218.5 60.5)"/>
+  <rect x="23" y="50" width="13" height="13" fill="#14161A" transform="rotate(32 29.5 56.5)"/>
+  <rect x="204" y="149" width="13" height="13" fill="#14161A" transform="rotate(-32 210.5 155.5)"/>
+  <g stroke="#14161A" stroke-width="9" stroke-linejoin="miter" stroke-linecap="square">
+    <polygon points="44,168 118,182 118,222 44,206" fill="#FFFFFF"/>
+    <polygon points="196,168 122,182 122,222 196,206" fill="#FFFFFF"/>
+  </g>
+  <g stroke="#7A838C" stroke-width="4">
+    <line x1="58" y1="188" x2="106" y2="197"/>
+    <line x1="182" y1="188" x2="134" y2="197"/>
+    <line x1="58" y1="198" x2="94" y2="205"/>
+    <line x1="182" y1="198" x2="146" y2="205"/>
+  </g>
+  <polygon points="120,80 140,106 120,132 100,106" fill="#E4002B"/>
+</svg>

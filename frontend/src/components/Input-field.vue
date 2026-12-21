@@ -3409,7 +3409,7 @@ const getImgSrc = (url: string) => {
   background: var(--td-bg-color-secondarycontainer);
   border: 1px solid var(--td-component-stroke);
   border-bottom: 0;
-  border-radius: 10px 10px 0 0;
+  border-radius: var(--app-radius-xs) var(--app-radius-xs) 0 0;
 }
 
 .steer-queue-item {
@@ -3473,12 +3473,14 @@ const getImgSrc = (url: string) => {
   width: 100%;
   max-width: 960px;
   background: var(--td-bg-color-container);
-  border-radius: var(--app-radius-xl);
-  border: 1px solid var(--td-component-stroke);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04), 0 8px 16px -4px rgba(0, 0, 0, 0.06);
+  border-radius: var(--app-radius-xs);
+  border: 1px solid var(--td-component-border);
+  box-shadow: 4px 4px 0 color-mix(in srgb, var(--rdkm-ink) 5%, transparent);
+  transition: border-color var(--app-motion-fast) ease, box-shadow var(--app-motion-fast) ease;
 
   &:focus-within {
     border-color: var(--td-brand-color);
+    box-shadow: 4px 4px 0 var(--rdkm-red-glow);
   }
 }
 
@@ -3490,8 +3492,7 @@ const getImgSrc = (url: string) => {
   gap: 6px;
   padding: 12px 16px 0;
   background: var(--td-bg-color-container);
-  border-radius: 11px 11px 0 0;
-  /* 与 .rich-input-container 内缘上边圆角一致（12px - 1px 边框） */
+  border-radius: var(--app-radius-xs);
 }
 
 .rich-input-container:has(.selected-tags-inline) :deep(.t-textarea__inner) {

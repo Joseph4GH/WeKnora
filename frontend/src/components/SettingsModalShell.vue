@@ -207,10 +207,23 @@ function showBadge(item: SettingsModalNavItem): boolean {
   }
 
   .sidebar-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin: 0;
+    font-family: var(--rdkm-font-display);
     font-size: var(--app-text-xl);
-    font-weight: 600;
+    font-weight: 700;
+    letter-spacing: 0.02em;
     color: var(--td-text-color-primary);
+
+    &::before {
+      content: '';
+      width: 3px;
+      height: 16px;
+      background: var(--rdkm-red);
+      flex-shrink: 0;
+    }
   }
 
   .settings-nav {
@@ -238,11 +251,13 @@ function showBadge(item: SettingsModalNavItem): boolean {
   }
 
   .nav-group-title {
-    padding: 8px 14px 2px;
-    color: var(--td-text-color-placeholder);
-    font-size: var(--app-text-sm);
-    font-weight: 600;
-    letter-spacing: 0.02em;
+    padding: 12px 12px 4px;
+    color: var(--rdkm-steel);
+    font-family: var(--app-font-family-mono);
+    font-size: var(--app-text-2xs);
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
   }
 
   .settings-nav > .nav-group-title:first-child {
@@ -252,11 +267,12 @@ function showBadge(item: SettingsModalNavItem): boolean {
   .nav-item {
     display: flex;
     align-items: center;
-    padding: 6px 12px;
+    padding: 8px 12px;
     margin-bottom: 2px;
-    border-radius: var(--app-radius-sm);
+    border-radius: 0;
+    border-left: 2px solid transparent;
     cursor: pointer;
-    transition: background-color var(--app-motion-base) ease, color var(--app-motion-base) ease;
+    transition: background-color var(--app-motion-fast) ease, color var(--app-motion-fast) ease, border-color var(--app-motion-fast) ease;
     font-size: var(--app-text-base);
     color: var(--td-text-color-primary);
     user-select: none;
@@ -267,9 +283,10 @@ function showBadge(item: SettingsModalNavItem): boolean {
     }
 
     &.active {
-      background-color: var(--td-bg-color-secondarycontainer);
-      color: var(--td-brand-color);
-      font-weight: 500;
+      background-color: var(--rdkm-red-light);
+      border-left-color: var(--rdkm-red);
+      color: var(--td-text-color-primary);
+      font-weight: 700;
     }
   }
 
