@@ -276,6 +276,14 @@ var ConnectorMetadataRegistry = map[string]ConnectorMetadata{
 		AuthType:     "api_key",
 		Capabilities: []string{"incremental", "deletion_sync"},
 	},
+	types.ConnectorTypeAtlassian: {
+		Type:         types.ConnectorTypeAtlassian,
+		Name:         "Atlassian (Confluence + Jira)",
+		Description:  "Sync Confluence pages and Jira requirements/defects using a site URL and personal access token",
+		Priority:     2,
+		AuthType:     "api_key",
+		Capabilities: []string{"incremental", "hierarchical"},
+	},
 	types.ConnectorTypeYuque: {
 		Type:         types.ConnectorTypeYuque,
 		Name:         "Yuque (语雀)",

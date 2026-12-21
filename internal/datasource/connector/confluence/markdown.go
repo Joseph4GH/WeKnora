@@ -27,6 +27,13 @@ func convertHTML(content string) (string, error) {
 	return conv.ConvertString(content)
 }
 
+// ConvertStorageHTML converts Confluence storage-format HTML into Markdown.
+// It is shared with other connectors (e.g. the Atlassian connector) so page
+// tables and strikethrough keep the same normalized representation.
+func ConvertStorageHTML(content string) (string, error) {
+	return convertPageHTML(content)
+}
+
 // convertPageHTML protects tables before the default HTML converter flattens
 // their rows and cells. The shared normalizer renders simple tables as GFM and
 // keeps complex tables as row-separated HTML.

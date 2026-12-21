@@ -317,6 +317,20 @@ func (s *DataSourceService) UpdateDataSourceCredentials(
 		}
 	}
 	parsed.Credentials = credentials
+	// The Atlassian integration edits its site URL alongside a rotated PAT in
+	// one operation; mirror the public fields into settings so validation runs
+	// against the new site instead of the previously stored one.
+	if existing.Type == types.ConnectorTypeAtlassian {
+		if parsed.Settings == nil {
+			parsed.Settings = map[string]interface{}{}
+		}
+		if v, ok := credentials["base_url"].(string); ok && strings.TrimSpace(v) != "" {
+			parsed.Settings["base_url"] = strings.TrimSpace(v)
+		}
+		if v, ok := credentials["email"].(string); ok {
+			parsed.Settings["email"] = strings.TrimSpace(v)
+		}
+	}
 	parsed.StripNonSecretCredentials(existing.Type)
 	blob, err := parsed.ToJSON()
 	if err != nil {

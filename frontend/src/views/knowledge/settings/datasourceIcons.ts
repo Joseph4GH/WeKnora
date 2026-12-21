@@ -23,6 +23,7 @@ export const datasourceIconMap: Record<string, string> = {
   wecom_drive: wecomIcon,
   rss: rssIcon,
   confluence: confluenceIcon,
+  atlassian: confluenceIcon,
   gitlab: gitlabIcon,
   ima: imaIcon,
   seafile: seafileIcon,
