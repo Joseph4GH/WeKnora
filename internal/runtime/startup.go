@@ -80,6 +80,10 @@ var startupEnvVars = []envVarSpec{
 	// Runtime
 	{name: "GIN_MODE"},
 	{name: "AUTO_MIGRATE"},
+	{name: "SERVER_TLS_ENABLED"},
+	{name: "SERVER_TLS_CERT_FILE"},
+	{name: "SERVER_TLS_KEY_FILE"},
+	{name: "SERVER_TLS_MIN_VERSION"},
 	// Database
 	{name: "DB_DRIVER"},
 	{name: "DB_HOST"},

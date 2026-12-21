@@ -48,6 +48,12 @@ flowchart LR
 | `server.host` | string | "0.0.0.0" | 监听地址 |
 | `server.log_path` | string | 空 | 日志文件路径（也可用环境变量 `LOG_PATH`） |
 | `server.shutdown_timeout` | duration | 30s | 优雅停机总预算。连接排空与资源清理共用，默认留 5s 给清理 |
+| `server.tls.enabled` | bool | false | 是否启用原生 HTTPS。启用后 API 与对外 MCP 端点（`/mcp/<endpoint_id>`）在同一端口通过 TLS 提供服务。可用环境变量 `SERVER_TLS_ENABLED` 覆盖 |
+| `server.tls.cert_file` | string | 空 | PEM 证书文件路径；启用 TLS 时必填。可用 `SERVER_TLS_CERT_FILE` 覆盖 |
+| `server.tls.key_file` | string | 空 | PEM 私钥文件路径；启用 TLS 时必填。可用 `SERVER_TLS_KEY_FILE` 覆盖 |
+| `server.tls.min_version` | string | "1.2" | 最低 TLS 版本，支持 `1.2` / `1.3`。可用 `SERVER_TLS_MIN_VERSION` 覆盖 |
+
+原生 HTTPS 与反向代理二选一即可：若 TLS 由外部 Nginx/Ingress 终止，保持 `server.tls.enabled=false`；若由 RDKM 后端直接监听 HTTPS，Compose 部署还需将 `APP_SCHEME=https`（见 `.env.example`）并把证书文件挂载进 app 容器。
 
 ### conversation（`ConversationConfig`）——检索问答管线
 

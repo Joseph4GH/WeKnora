@@ -95,6 +95,11 @@ MCP 管理页支持按服务名称和卡片显示的用途说明搜索。搜索�
 
 使用自定义反向代理时，除 `/api/` 外，还需将 `/mcp/` 原路径转发到 RDKM 后端，保留 `Authorization` 和 MCP 协议头，并关闭响应缓冲、为长连接设置足够的读写超时。仓库自带的 Nginx、Vite 开发及预览配置已包含该代理，可直接使用网站域名连接，无需另行暴露后端 8080 端口。若 MCP 对外地址与管理端域名不同（例如管理端位于额外认证之后、MCP 走独立域名），在 frontend 容器设置 `MCP_BASE_URL`，页面展示的地址和客户端配置会改用该地址。
 
+对外提供的 MCP 端点支持 HTTPS，两种接入方式任选其一：
+
+- **反向代理终止 TLS（推荐）**：由外部 Nginx / Ingress 提供 HTTPS 证书，并将 `/mcp/` 与 `/api/` 原路径转发到 RDKM；页面按当前 HTTPS 域名或 `MCP_BASE_URL` 生成 `https://.../mcp/<endpoint_id>` 地址。
+- **RDKM 后端原生 HTTPS**：在 `config/config.yaml` 的 `server.tls` 中启用并填写 PEM 证书与私钥，或设置环境变量 `SERVER_TLS_ENABLED=true`、`SERVER_TLS_CERT_FILE`、`SERVER_TLS_KEY_FILE`（可选 `SERVER_TLS_MIN_VERSION=1.2|1.3`，默认 1.2）。启用后 API 与 `/mcp/<endpoint_id>` 在同一端口通过 TLS 提供服务，客户端直接使用 `https://<host>:<port>/mcp/<endpoint_id>`；Compose 部署需同时设置 `APP_SCHEME=https` 让自带 Nginx 以 HTTPS 访问 app，并把证书文件挂载进 app 容器。若外部客户端仍需经前端域名访问，可在启用了该域名的 HTTPS 入口后设置 `MCP_BASE_URL=https://<你的域名>`。
+
 <Screenshot
   src="/screenshots/mcp-server-endpoint.png"
   caption="发布集成 → MCP Server：端点创建完成后的地址、令牌与客户端配置"

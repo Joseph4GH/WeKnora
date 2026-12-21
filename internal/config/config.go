@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/tls"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -236,10 +237,23 @@ type SummaryConfig struct {
 
 // ServerConfig 服务器配置
 type ServerConfig struct {
-	Port            int           `yaml:"port"             json:"port"`
-	Host            string        `yaml:"host"             json:"host"`
-	LogPath         string        `yaml:"log_path"         json:"log_path"`
-	ShutdownTimeout time.Duration `yaml:"shutdown_timeout" json:"shutdown_timeout" default:"30s"`
+	Port            int              `yaml:"port"             json:"port"`
+	Host            string           `yaml:"host"             json:"host"`
+	LogPath         string           `yaml:"log_path"         json:"log_path"`
+	ShutdownTimeout time.Duration    `yaml:"shutdown_timeout" json:"shutdown_timeout" default:"30s"`
+	TLS             *ServerTLSConfig `yaml:"tls"              json:"tls"`
+}
+
+// ServerTLSConfig configures native HTTPS serving for the HTTP server.
+// When enabled, the API and the published MCP endpoints (/mcp/:endpoint_id)
+// are served over TLS on the same listen address. Deployments behind a
+// TLS-terminating reverse proxy can leave it disabled and set APP_SCHEME=https
+// (Compose) or the equivalent upstream scheme instead.
+type ServerTLSConfig struct {
+	Enabled    bool   `yaml:"enabled"     json:"enabled"`
+	CertFile   string `yaml:"cert_file"   json:"cert_file"`
+	KeyFile    string `yaml:"key_file"    json:"key_file"`
+	MinVersion string `yaml:"min_version" json:"min_version"`
 }
 
 // KnowledgeBaseConfig 知识库配置
@@ -673,6 +687,7 @@ func LoadConfig() (*Config, error) {
 	}
 
 	// Validate configuration values
+	applyServerEnvOverrides(&cfg)
 	applyOIDCEnvOverrides(&cfg)
 	applyAgentEnvOverrides(&cfg)
 	applyKnowledgeBaseEnvOverrides(&cfg)
@@ -775,6 +790,20 @@ func ValidateConfig(cfg *Config) error {
 		if cfg.Server.Port <= 0 || cfg.Server.Port > 65535 {
 			errs = append(errs, "server.port must be between 1 and 65535")
 		}
+		if cfg.Server.TLS != nil {
+			tlsCfg := cfg.Server.TLS
+			if tlsCfg.Enabled {
+				if strings.TrimSpace(tlsCfg.CertFile) == "" {
+					errs = append(errs, "server.tls.cert_file is required when TLS is enabled")
+				}
+				if strings.TrimSpace(tlsCfg.KeyFile) == "" {
+					errs = append(errs, "server.tls.key_file is required when TLS is enabled")
+				}
+			}
+			if _, err := TLSMinVersion(tlsCfg.MinVersion); err != nil {
+				errs = append(errs, "server.tls.min_version "+err.Error())
+			}
+		}
 	}
 
 	if len(errs) > 0 {
@@ -870,6 +899,49 @@ func applyKnowledgeBaseEnvOverrides(cfg *Config) {
 		if d, err := time.ParseDuration(value); err == nil && d > 0 {
 			cfg.KnowledgeBase.DocReaderCallTimeout = d
 		}
+	}
+}
+
+// applyServerEnvOverrides applies environment overrides for server.tls.
+// Explicit env overrides are read here because viper.AutomaticEnv only sees
+// keys already present in config.yaml; deployments that enable HTTPS purely
+// through environment variables must not need a tls block in the file.
+//
+// Supported variables:
+//   - SERVER_TLS_ENABLED ("true"/"1" enables; any other value disables)
+//   - SERVER_TLS_CERT_FILE
+//   - SERVER_TLS_KEY_FILE
+//   - SERVER_TLS_MIN_VERSION ("1.2" or "1.3")
+func applyServerEnvOverrides(cfg *Config) {
+	if cfg.Server == nil {
+		cfg.Server = &ServerConfig{}
+	}
+	if cfg.Server.TLS == nil {
+		cfg.Server.TLS = &ServerTLSConfig{}
+	}
+	if value := strings.TrimSpace(os.Getenv("SERVER_TLS_ENABLED")); value != "" {
+		cfg.Server.TLS.Enabled = strings.EqualFold(value, "true") || value == "1"
+	}
+	if value := strings.TrimSpace(os.Getenv("SERVER_TLS_CERT_FILE")); value != "" {
+		cfg.Server.TLS.CertFile = value
+	}
+	if value := strings.TrimSpace(os.Getenv("SERVER_TLS_KEY_FILE")); value != "" {
+		cfg.Server.TLS.KeyFile = value
+	}
+	if value := strings.TrimSpace(os.Getenv("SERVER_TLS_MIN_VERSION")); value != "" {
+		cfg.Server.TLS.MinVersion = value
+	}
+}
+
+// TLSMinVersion parses server.tls.min_version. Empty defaults to TLS 1.2.
+func TLSMinVersion(value string) (uint16, error) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "", "1.2", "tls1.2", "tls12":
+		return tls.VersionTLS12, nil
+	case "1.3", "tls1.3", "tls13":
+		return tls.VersionTLS13, nil
+	default:
+		return 0, fmt.Errorf("must be \"1.2\" or \"1.3\", got %q", value)
 	}
 }
 
