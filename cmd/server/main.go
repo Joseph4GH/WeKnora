@@ -91,11 +91,18 @@ func main() {
 		modelCatalogSvc *service.ModelCatalogService,
 		asynqCtrl *router.AsynqController,
 	) error {
+		// Native HTTPS is opt-in via server.tls. When enabled, the same
+		// listener serves the API and the published MCP endpoints over TLS.
+		tlsConfig, err := runtime.ServerTLSConfig(cfg.Server)
+		if err != nil {
+			return fmt.Errorf("failed to configure server TLS: %v", err)
+		}
 		// Create HTTP server. Keep ReadTimeout/WriteTimeout unset so large
 		// uploads and long-lived SSE streams are never severed mid-flight;
 		// ReadHeaderTimeout and IdleTimeout still bound slow/idle sockets.
 		server := &http.Server{
 			Handler:           httpRouter,
+			TLSConfig:         tlsConfig,
 			ReadHeaderTimeout: 10 * time.Second,
 			IdleTimeout:       120 * time.Second,
 		}
@@ -173,9 +180,21 @@ func main() {
 		}()
 
 		runtime.LogGinRouteCount(context.Background())
-		logger.Infof(context.Background(), "Server is running at %s", addr)
-		if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
-			return fmt.Errorf("server error: %v", err)
+		scheme := "http"
+		if tlsConfig != nil {
+			scheme = "https"
+		}
+		logger.Infof(context.Background(), "Server is running at %s://%s", scheme, addr)
+		var serveErr error
+		if tlsConfig != nil {
+			// ServeTLS reuses the certificate already loaded into TLSConfig;
+			// empty file arguments avoid reading the pair a second time.
+			serveErr = server.ServeTLS(listener, "", "")
+		} else {
+			serveErr = server.Serve(listener)
+		}
+		if serveErr != nil && serveErr != http.ErrServerClosed {
+			return fmt.Errorf("server error: %v", serveErr)
 		}
 
 		<-exitDone

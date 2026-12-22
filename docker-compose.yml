@@ -101,6 +101,12 @@ services:
       - GIN_MODE=${GIN_MODE:-release}
       # 时区，默认为Asia/Shanghai
       - TZ=${TZ:-Asia/Shanghai}
+      # 原生 HTTPS（API 与对外 MCP 端点 /mcp/*）：需自行将证书挂载进 app 容器。
+      # 默认留空沿用 config.yaml；显式设置后覆盖配置文件。
+      - SERVER_TLS_ENABLED=${SERVER_TLS_ENABLED:-}
+      - SERVER_TLS_CERT_FILE=${SERVER_TLS_CERT_FILE:-}
+      - SERVER_TLS_KEY_FILE=${SERVER_TLS_KEY_FILE:-}
+      - SERVER_TLS_MIN_VERSION=${SERVER_TLS_MIN_VERSION:-}
       # 文档处理语言（问题/摘要生成）。优先级：此环境变量（部署级覆盖，非空即生效）
       # > Accept-Language 请求头 > 内置默认值 (zh-CN)。留空则跟随请求方 Accept-Language。
       - WEKNORA_LANGUAGE=${WEKNORA_LANGUAGE:-}
