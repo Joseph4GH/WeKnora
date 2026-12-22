@@ -263,6 +263,89 @@ func (r *knowledgeRepository) ListPagedKnowledgeByKnowledgeBaseID(
 	return knowledges, total, nil
 }
 
+// CreateKnowledgeFolder persists an explicit folder row. The unique index on
+// (tenant_id, knowledge_base_id, folder_path) rejects duplicates.
+func (r *knowledgeRepository) CreateKnowledgeFolder(
+	ctx context.Context,
+	folder *types.KnowledgeFolder,
+) error {
+	return r.db.WithContext(ctx).Create(folder).Error
+}
+
+// ListKnowledgeFolders lists explicitly created folders of a knowledge base.
+func (r *knowledgeRepository) ListKnowledgeFolders(
+	ctx context.Context,
+	tenantID uint64,
+	kbID string,
+) ([]*types.KnowledgeFolder, error) {
+	var folders []*types.KnowledgeFolder
+	if err := r.db.WithContext(ctx).
+		Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID).
+		Order("folder_path ASC").
+		Find(&folders).Error; err != nil {
+		return nil, err
+	}
+	return folders, nil
+}
+
+// RenameKnowledgeFolderPaths rewrites folder_path for explicitly created folders
+// at or below from. Renaming onto an existing explicit path merges the two rows;
+// the row-by-row rewrite keeps the behaviour identical on PostgreSQL and SQLite.
+func (r *knowledgeRepository) RenameKnowledgeFolderPaths(
+	ctx context.Context,
+	tenantID uint64,
+	kbID string,
+	from string,
+	to string,
+) (int64, error) {
+	if from == "" {
+		return 0, errors.New("source folder path is required")
+	}
+
+	var rows []*types.KnowledgeFolder
+	if err := r.db.WithContext(ctx).
+		Where("tenant_id = ? AND knowledge_base_id = ? AND (folder_path = ? OR folder_path LIKE ? ESCAPE ?)",
+			tenantID, kbID, from, escapeLikeKeyword(from)+"/%", likeEscapeChar).
+		Find(&rows).Error; err != nil {
+		return 0, err
+	}
+	if len(rows) == 0 {
+		return 0, nil
+	}
+
+	var affected int64
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, row := range rows {
+			suffix := strings.TrimPrefix(row.FolderPath, from)
+			target := types.NormalizeKnowledgeFolderPath(to + suffix)
+			if target == "" || target == row.FolderPath {
+				continue
+			}
+			if err := tx.Where(
+				"tenant_id = ? AND knowledge_base_id = ? AND folder_path = ? AND id <> ?",
+				tenantID, kbID, target, row.ID,
+			).Delete(&types.KnowledgeFolder{}).Error; err != nil {
+				return err
+			}
+			result := tx.Model(&types.KnowledgeFolder{}).
+				Where("id = ?", row.ID).
+				Updates(map[string]interface{}{
+					"folder_path": target,
+					"updated_at":  time.Now().UTC(),
+				})
+			if result.Error != nil {
+				return result.Error
+			}
+			affected += result.RowsAffected
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return affected, nil
+}
+
 // ListKnowledgeFolderCounts aggregates how many knowledge entries live directly
 // in each folder of a knowledge base. Rows mid-deletion are excluded so the
 // sidebar tree counts match the document list.

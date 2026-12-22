@@ -141,3 +141,106 @@ func TestListKnowledgeFolderCounts(t *testing.T) {
 	assert.Equal(t, "docs", tree.Folders[0].Path)
 	assert.Equal(t, int64(2), tree.Folders[0].TotalCount)
 }
+
+func TestCreateAndListKnowledgeFolders(t *testing.T) {
+	db := setupKnowledgeTestDB(t)
+	repo := NewKnowledgeRepository(db).(*knowledgeRepository)
+	ctx := context.Background()
+
+	const tenantID = uint64(1)
+	kbID := uuid.New().String()
+	otherKBID := uuid.New().String()
+
+	first := &types.KnowledgeFolder{TenantID: tenantID, KnowledgeBaseID: kbID, FolderPath: "docs/empty"}
+	require.NoError(t, repo.CreateKnowledgeFolder(ctx, first))
+	assert.NotEmpty(t, first.ID, "a folder row gets a generated id")
+
+	require.NoError(t, repo.CreateKnowledgeFolder(ctx, &types.KnowledgeFolder{
+		TenantID: tenantID, KnowledgeBaseID: kbID, FolderPath: "archive",
+	}))
+	require.NoError(t, repo.CreateKnowledgeFolder(ctx, &types.KnowledgeFolder{
+		TenantID: tenantID, KnowledgeBaseID: otherKBID, FolderPath: "docs/empty",
+	}))
+
+	// The same path in another knowledge base is a different folder; within one
+	// knowledge base the unique index rejects a duplicate path.
+	err := repo.CreateKnowledgeFolder(ctx, &types.KnowledgeFolder{
+		TenantID: tenantID, KnowledgeBaseID: kbID, FolderPath: "docs/empty",
+	})
+	assert.Error(t, err)
+
+	folders, err := repo.ListKnowledgeFolders(ctx, tenantID, kbID)
+	require.NoError(t, err)
+	require.Len(t, folders, 2)
+	assert.Equal(t, "archive", folders[0].FolderPath)
+	assert.Equal(t, "docs/empty", folders[1].FolderPath)
+}
+
+func TestRenameKnowledgeFolderPaths(t *testing.T) {
+	db := setupKnowledgeTestDB(t)
+	repo := NewKnowledgeRepository(db).(*knowledgeRepository)
+	ctx := context.Background()
+
+	const tenantID = uint64(1)
+	kbID := uuid.New().String()
+	otherKBID := uuid.New().String()
+
+	for _, path := range []string{"docs", "docs/spec", "docsets", "handbook", "other"} {
+		require.NoError(t, repo.CreateKnowledgeFolder(ctx, &types.KnowledgeFolder{
+			TenantID: tenantID, KnowledgeBaseID: kbID, FolderPath: path,
+		}))
+	}
+	// Same path in another KB must not be touched by a rename.
+	require.NoError(t, repo.CreateKnowledgeFolder(ctx, &types.KnowledgeFolder{
+		TenantID: tenantID, KnowledgeBaseID: otherKBID, FolderPath: "docs/spec",
+	}))
+
+	// The folder and its subtree move; "docsets" only shares a prefix and stays.
+	affected, err := repo.RenameKnowledgeFolderPaths(ctx, tenantID, kbID, "docs", "handbook")
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), affected, "docs and docs/spec move; existing handbook merges away")
+
+	pathsOf := func(kb string) []string {
+		folders, listErr := repo.ListKnowledgeFolders(ctx, tenantID, kb)
+		require.NoError(t, listErr)
+		paths := make([]string, 0, len(folders))
+		for _, folder := range folders {
+			paths = append(paths, folder.FolderPath)
+		}
+		return paths
+	}
+	assert.Equal(t, []string{"docsets", "handbook", "handbook/spec", "other"}, pathsOf(kbID))
+	assert.Equal(t, []string{"docs/spec"}, pathsOf(otherKBID))
+
+	// Renaming an unknown explicit path is a no-op; the root cannot be renamed.
+	affected, err = repo.RenameKnowledgeFolderPaths(ctx, tenantID, kbID, "missing", "whatever")
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), affected)
+	_, err = repo.RenameKnowledgeFolderPaths(ctx, tenantID, kbID, "", "whatever")
+	assert.Error(t, err)
+}
+
+func TestRenameKnowledgeFolderPathsUnderscoreInPath(t *testing.T) {
+	db := setupKnowledgeTestDB(t)
+	repo := NewKnowledgeRepository(db).(*knowledgeRepository)
+	ctx := context.Background()
+
+	const tenantID = uint64(1)
+	kbID := uuid.New().String()
+	for _, path := range []string{"my_docs", "my_docs/spec", "myXdocs/spec"} {
+		require.NoError(t, repo.CreateKnowledgeFolder(ctx, &types.KnowledgeFolder{
+			TenantID: tenantID, KnowledgeBaseID: kbID, FolderPath: path,
+		}))
+	}
+
+	affected, err := repo.RenameKnowledgeFolderPaths(ctx, tenantID, kbID, "my_docs", "handbook")
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), affected)
+	folders, err := repo.ListKnowledgeFolders(ctx, tenantID, kbID)
+	require.NoError(t, err)
+	paths := make([]string, 0, len(folders))
+	for _, folder := range folders {
+		paths = append(paths, folder.FolderPath)
+	}
+	assert.Equal(t, []string{"handbook", "handbook/spec", "myXdocs/spec"}, paths)
+}

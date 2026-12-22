@@ -89,10 +89,14 @@ type KnowledgeService interface {
 		page *types.Pagination,
 		filter types.KnowledgeListFilter,
 	) (*types.PageResult, error)
-	// ListKnowledgeFolderTree returns the folder hierarchy derived from the
-	// folder_path of every knowledge entry in a knowledge base, with per-folder
-	// document counts. It powers the document sidebar tree.
+	// ListKnowledgeFolderTree returns the folder hierarchy of a knowledge base,
+	// merging folders inferred from knowledges.folder_path with explicitly
+	// created empty folders, with per-folder document counts. It powers the
+	// document sidebar tree.
 	ListKnowledgeFolderTree(ctx context.Context, kbID string) (*types.KnowledgeFolderTree, error)
+	// CreateKnowledgeFolder creates an explicit, initially empty folder under
+	// the given canonical folder path.
+	CreateKnowledgeFolder(ctx context.Context, kbID string, folderPath string) (*types.KnowledgeFolder, error)
 	// MoveKnowledgeToFolder re-files knowledge entries under the given folder
 	// path (empty means the knowledge base top level). Folders are derived from
 	// the stored paths, so a path that does not exist yet is created implicitly.
@@ -291,6 +295,24 @@ type KnowledgeRepository interface {
 		kbID string,
 		params *types.KnowledgeCheckParams,
 	) (bool, *types.Knowledge, error)
+	// CreateKnowledgeFolder persists an explicit folder row.
+	CreateKnowledgeFolder(ctx context.Context, folder *types.KnowledgeFolder) error
+	// ListKnowledgeFolders lists explicitly created folders of a knowledge base.
+	ListKnowledgeFolders(
+		ctx context.Context,
+		tenantID uint64,
+		kbID string,
+	) ([]*types.KnowledgeFolder, error)
+	// RenameKnowledgeFolderPaths rewrites folder_path for explicitly created
+	// folders at or below from. Renaming onto an existing explicit folder
+	// merges the two rows.
+	RenameKnowledgeFolderPaths(
+		ctx context.Context,
+		tenantID uint64,
+		kbID string,
+		from string,
+		to string,
+	) (int64, error)
 	// ListKnowledgeFolderCounts aggregates the number of knowledge entries
 	// stored directly in each folder_path of a knowledge base.
 	ListKnowledgeFolderCounts(

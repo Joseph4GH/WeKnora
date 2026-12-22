@@ -1708,6 +1708,72 @@ func (h *KnowledgeHandler) MoveKnowledgeToFolder(c *gin.Context) {
 	})
 }
 
+// CreateKnowledgeFolderRequest is the body schema for
+// POST /knowledge-bases/:id/knowledge/folders.
+type CreateKnowledgeFolderRequest struct {
+	// Canonical or user-typed folder path, e.g. "docs/spec".
+	FolderPath string `json:"folder_path" binding:"required" extensions:"x-agent"`
+}
+
+// CreateKnowledgeFolder godoc
+// @Summary      新建目录
+// @Description  在知识库中新建一个空目录。目录以路径表示，上级目录不存在时会随目录树一并展示；已存在的目录会返回错误
+// @Tags         知识管理
+// @Accept       json
+// @Produce      json
+// @Param        id       path      string                         true  "知识库ID"  extensions(x-agent=knowledge_base_id)
+// @Param        request  body      CreateKnowledgeFolderRequest  true  "新建目录请求"
+// @Success      200      {object}  handler.DataResponse{data=handler.FolderCreateData}  "创建成功"
+// @Failure      400      {object}  errors.AppError               "请求参数错误"
+// @Failure      403      {object}  errors.AppError               "权限不足"
+// @Security     Bearer
+// @Security     ApiKeyAuth
+// @x-agent      {"id":"knowledge.create_folder","risk":"write","target":"knowledge_base.get","label":"name"}
+// @x-agent-hint "Creates an empty document folder at a path such as docs/spec. Fails if the folder already exists. Nothing is reparsed."
+// @Router       /knowledge-bases/{id}/knowledge/folders [post]
+func (h *KnowledgeHandler) CreateKnowledgeFolder(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	var req CreateKnowledgeFolderRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.Error(errors.NewBadRequestError("Invalid request parameters: " + err.Error()))
+		return
+	}
+
+	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, c.Param("id"))
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
+		c.Error(errors.NewForbiddenError("No permission to modify knowledge"))
+		return
+	}
+	if err := h.requireKBOwnershipOrAdmin(c, kbID); err != nil {
+		c.Error(err)
+		return
+	}
+	ctx = types.WithExecutionTenant(c.Request.Context(), effectiveTenantID)
+
+	folder, err := h.kgService.CreateKnowledgeFolder(ctx, kbID, req.FolderPath)
+	if err != nil {
+		if appErr, ok := errors.IsAppError(err); ok {
+			c.Error(appErr)
+			return
+		}
+		logger.ErrorWithFields(ctx, err, nil)
+		c.Error(errors.NewInternalServerError(err.Error()))
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data": gin.H{
+			"folder_path": folder.FolderPath,
+		},
+	})
+}
+
 // RenameKnowledgeFolderRequest is the body schema for
 // PUT /knowledge-bases/:id/knowledge/folders.
 type RenameKnowledgeFolderRequest struct {

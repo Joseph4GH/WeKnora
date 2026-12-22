@@ -258,6 +258,11 @@ type FolderMoveData struct {
 	FolderPath string `json:"folder_path" extensions:"x-agent"`
 }
 
+// FolderCreateData is the data object returned when a knowledge folder is created.
+type FolderCreateData struct {
+	FolderPath string `json:"folder_path" extensions:"x-agent"`
+}
+
 // SubmittedTaskData is the data object of an async knowledge batch task.
 // task_id is omitted when the knowledge base was already empty.
 type SubmittedTaskData struct {

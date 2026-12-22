@@ -36,6 +36,7 @@ import {
   getKnowledgeSpans,
   getKnowledgeDetails,
   listKnowledgeFolders,
+  createKnowledgeFolder,
   moveKnowledgeToFolder,
   renameKnowledgeFolder,
   downKnowledgeDetails,
@@ -863,10 +864,12 @@ const folderTreeLoading = ref(false);
 const selectedFolderPath = ref<string>(ROOT_FOLDER_PATH);
 watch([kbId, selectedFolderPath], resetStatusPolling, { flush: 'sync' });
 const folderTreeCollapsed = ref(readStoredFlag(FOLDER_TREE_COLLAPSED_KEY));
+const folderTreeRef = ref<InstanceType<typeof KbFolderTree> | null>(null);
 const hasFolders = computed(() => (folderTree.value?.folders?.length ?? 0) > 0);
-// The folder column only earns its space once the knowledge base actually has
-// folders, so knowledge bases filled with single-file uploads look unchanged.
-const showFolderTree = computed(() => !isFAQ.value && hasFolders.value);
+// The folder column is the document list's primary navigation, so it is shown
+// by default even before the first folder exists: its root row and "new
+// folder" action remain reachable for an empty knowledge base.
+const showFolderTree = computed(() => !isFAQ.value);
 // Browsing lists one folder's own contents; filtering searches its whole
 // subtree. There is no mode switch: the list follows what the user is doing.
 const isFiltering = computed(() =>
@@ -1086,6 +1089,35 @@ const handleFolderRename = async ({ from, to }: { from: string; to: string }) =>
   } catch (error: any) {
     MessagePlugin.error(error?.message || t('knowledgeBase.folderTree.renameFailed'));
   }
+};
+
+const handleFolderCreate = async ({ path }: { parent: string; name: string; path: string }) => {
+  if (!kbId.value || !path) return;
+  try {
+    const res: any = await createKnowledgeFolder(kbId.value, path);
+    const createdPath = res?.data?.folder_path || path;
+    MessagePlugin.success(t('knowledgeBase.folderTree.createSuccess'));
+    // Reload the tree before selecting the new folder: loadFolderTree falls
+    // back to the root for a selection the tree does not contain yet.
+    await loadFolderTree(kbId.value);
+    if (selectedFolderPath.value === createdPath) {
+      resetPage();
+      await loadKnowledgeFiles(kbId.value);
+    } else {
+      selectedFolderPath.value = createdPath;
+    }
+  } catch (error: any) {
+    MessagePlugin.error(error?.message || t('knowledgeBase.folderTree.createFailed'));
+  }
+};
+
+const startCreateFolder = async () => {
+  if (!kbId.value || !canEdit.value) return;
+  if (folderTreeCollapsed.value) {
+    handleFolderTreeCollapsedChange(false);
+    await nextTick();
+  }
+  folderTreeRef.value?.startCreate(selectedFolderPath.value);
 };
 
 const handleFolderTreeCollapsedChange = (value: boolean) => {
@@ -2615,10 +2647,11 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
            carried over from a previous KB) falls back to documents. -->
       <template v-if="activeKbTab === 'documents' || (!isWiki && activeKbTab !== 'gallery')">
         <div class="knowledge-main">
-          <KbFolderTree v-if="showFolderTree && !folderTreeCollapsed" :tree="folderTree" :selected-path="selectedFolderPath"
+          <KbFolderTree v-if="showFolderTree && !folderTreeCollapsed" ref="folderTreeRef" :tree="folderTree"
+            :selected-path="selectedFolderPath"
             :loading="folderTreeLoading" :can-edit="canEdit" :root-label="kbInfo?.name"
             @select="handleFolderSelect" @update:collapsed="handleFolderTreeCollapsedChange"
-            @rename="handleFolderRename" />
+            @rename="handleFolderRename" @create="handleFolderCreate" />
           <div class="tag-content">
             <div class="doc-card-area">
               <div class="doc-filter-bar">
@@ -2765,6 +2798,10 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                     </t-tooltip>
                   </div>
                   <div v-if="canEdit" class="doc-filter-actions">
+                    <button type="button" class="doc-filter-toggle" @click="startCreateFolder">
+                      <t-icon name="folder-add" size="16px" />
+                      {{ $t('knowledgeBase.folderTree.newFolder') }}
+                    </button>
                     <KbUploadSourceDropdown ref="uploadSourceRef" :accept-file-types="acceptFileTypes"
                       :supported-file-types="[...supportedFileTypes]" include-manual trigger-icon="add" :trigger-label="t('knowledgeBase.addDocument')"
                       trigger-class="content-bar-icon-btn" data-guide="kb-detail-add-doc"

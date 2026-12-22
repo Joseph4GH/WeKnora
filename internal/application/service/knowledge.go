@@ -710,17 +710,115 @@ func (s *knowledgeService) ListPagedKnowledgeByKnowledgeBaseID(ctx context.Conte
 }
 
 // ListKnowledgeFolderTree returns the folder hierarchy of a knowledge base with
-// per-folder document counts, derived from the folder_path stored on each
-// knowledge entry.
+// per-folder document counts. Folders derived from knowledges.folder_path are
+// merged with explicitly created folders so an empty directory still renders.
 func (s *knowledgeService) ListKnowledgeFolderTree(ctx context.Context,
 	kbID string,
 ) (*types.KnowledgeFolderTree, error) {
-	counts, err := s.repo.ListKnowledgeFolderCounts(ctx,
-		ctx.Value(types.TenantIDContextKey).(uint64), kbID)
+	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
+	counts, err := s.repo.ListKnowledgeFolderCounts(ctx, tenantID, kbID)
 	if err != nil {
 		return nil, err
 	}
+	folders, err := s.repo.ListKnowledgeFolders(ctx, tenantID, kbID)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]struct{}, len(counts)+len(folders))
+	for _, row := range counts {
+		if row == nil {
+			continue
+		}
+		seen[types.NormalizeKnowledgeFolderPath(row.FolderPath)] = struct{}{}
+	}
+	for _, folder := range folders {
+		if folder == nil {
+			continue
+		}
+		path := types.NormalizeKnowledgeFolderPath(folder.FolderPath)
+		if path == "" {
+			continue
+		}
+		if _, ok := seen[path]; ok {
+			continue
+		}
+		seen[path] = struct{}{}
+		counts = append(counts, &types.KnowledgeFolderCount{FolderPath: path, Count: 0})
+	}
 	return types.BuildKnowledgeFolderTree(counts), nil
+}
+
+// CreateKnowledgeFolder creates an explicit, initially empty folder. The path is
+// validated like any other folder name, and a path already present in the tree
+// (explicitly or only inferred from uploaded documents) is rejected so the
+// caller gets a clear duplicate error instead of a silent no-op.
+func (s *knowledgeService) CreateKnowledgeFolder(ctx context.Context,
+	kbID string, folderPath string,
+) (*types.KnowledgeFolder, error) {
+	trimmed := strings.TrimSpace(folderPath)
+	if trimmed == "" {
+		return nil, werrors.NewBadRequestError("目录名称不能为空")
+	}
+	normalized, err := normalizeTargetFolderPath(ctx, trimmed)
+	if err != nil {
+		return nil, err
+	}
+	if normalized == "" {
+		return nil, werrors.NewBadRequestError("目录名称不能为空")
+	}
+
+	kb, err := s.kbService.GetKnowledgeBaseByID(ctx, kbID)
+	if err != nil {
+		return nil, err
+	}
+	if kb == nil || kb.ID != kbID {
+		return nil, werrors.NewNotFoundError("knowledge base not found")
+	}
+	ctx, err = requireKBWrite(ctx, kb)
+	if err != nil {
+		return nil, err
+	}
+	tenantID := kb.TenantID
+
+	exists := func(path string) bool {
+		return path == normalized || strings.HasPrefix(path, normalized+"/")
+	}
+	folders, err := s.repo.ListKnowledgeFolders(ctx, tenantID, kbID)
+	if err != nil {
+		return nil, err
+	}
+	for _, folder := range folders {
+		if folder == nil {
+			continue
+		}
+		if exists(types.NormalizeKnowledgeFolderPath(folder.FolderPath)) {
+			return nil, werrors.NewBadRequestError("该目录已存在")
+		}
+	}
+	counts, err := s.repo.ListKnowledgeFolderCounts(ctx, tenantID, kbID)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range counts {
+		if row == nil {
+			continue
+		}
+		if exists(types.NormalizeKnowledgeFolderPath(row.FolderPath)) {
+			return nil, werrors.NewBadRequestError("该目录已存在")
+		}
+	}
+
+	folder := &types.KnowledgeFolder{
+		TenantID:        tenantID,
+		KnowledgeBaseID: kbID,
+		FolderPath:      normalized,
+	}
+	if err := s.repo.CreateKnowledgeFolder(ctx, folder); err != nil {
+		logger.Errorf(ctx, "Failed to create folder %q in kb %s: %v", normalized, kbID, err)
+		return nil, err
+	}
+	logger.Infof(ctx, "Created folder %q in kb %s", normalized, kbID)
+	return folder, nil
 }
 
 // MoveKnowledgeToFolder re-files knowledge entries under folderPath. Since
@@ -798,6 +896,14 @@ func (s *knowledgeService) RenameKnowledgeFolder(ctx context.Context,
 	if err != nil {
 		logger.Errorf(ctx, "Failed to rename folder %q to %q: %v", source, target, err)
 		return 0, err
+	}
+	foldersAffected, err := s.repo.RenameKnowledgeFolderPaths(ctx, tenantID, kbID, source, target)
+	if err != nil {
+		logger.Errorf(ctx, "Failed to rename explicit folder rows %q to %q: %v", source, target, err)
+		return 0, err
+	}
+	if affected == 0 {
+		affected = foldersAffected
 	}
 	logger.Infof(ctx, "Renamed folder %q to %q in kb %s, %d entries affected",
 		source, target, kbID, affected)

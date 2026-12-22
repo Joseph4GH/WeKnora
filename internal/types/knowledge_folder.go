@@ -3,7 +3,11 @@ package types
 import (
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 const (
@@ -219,4 +223,30 @@ func BuildKnowledgeFolderTree(counts []*KnowledgeFolderCount) *KnowledgeFolderTr
 	}
 	sortNodes(tree.Folders)
 	return tree
+}
+
+// KnowledgeFolder is an explicitly created folder that exists even while no
+// document is filed under it. Folders inferred from knowledges.folder_path stay
+// the source of truth for uploaded content; this table only records the ones a
+// user created on their own so an empty directory survives a refresh.
+type KnowledgeFolder struct {
+	ID              string    `json:"id"                gorm:"type:varchar(36);primaryKey"`
+	TenantID        uint64    `json:"tenant_id"         gorm:"not null;uniqueIndex:idx_knowledge_folders_path"`
+	KnowledgeBaseID string    `json:"knowledge_base_id" gorm:"type:varchar(36);not null;index;uniqueIndex:idx_knowledge_folders_path"`
+	FolderPath      string    `json:"folder_path"       gorm:"type:varchar(1024);not null;uniqueIndex:idx_knowledge_folders_path"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
+}
+
+// TableName specifies the database table name.
+func (KnowledgeFolder) TableName() string {
+	return "knowledge_folders"
+}
+
+// BeforeCreate assigns a UUID when the caller did not supply an ID.
+func (f *KnowledgeFolder) BeforeCreate(_ *gorm.DB) error {
+	if f.ID == "" {
+		f.ID = uuid.NewString()
+	}
+	return nil
 }

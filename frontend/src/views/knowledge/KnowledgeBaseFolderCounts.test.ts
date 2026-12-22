@@ -62,11 +62,13 @@ async function setup(t: TestContext, tree: unknown) {
     getCardDetails: t.mock.fn(), getfDetails() {}, onVisibleChange() {},
   }
   const listKnowledgeFolders = t.mock.fn(async (_id: string) => ({ data: tree }))
+  const createKnowledgeFolder = t.mock.fn(async (_id: string, path: string) => ({ data: { folder_path: path } }))
+  const message = { success: t.mock.fn(), error: t.mock.fn(), warning: t.mock.fn() }
   const fetchKnowledgeBaseById = t.mock.fn(async (_id: string, _force: boolean) => ({ id: 'kb', type: 'document' }))
   const page = f.component(new URL('./KnowledgeBase.vue', import.meta.url), {
     'vue-router': { useRoute: () => route, useRouter: () => ({ replace() {} }) },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
-    'tdesign-vue-next': { MessagePlugin: {} },
+    'tdesign-vue-next': { MessagePlugin: message },
     '@/hooks/useKnowledgeBase': () => hook,
     '@/stores/ui': { useUIStore: () => ({ clearSelectedTagIds() {} }) },
     '@/stores/organization': { useOrganizationStore: () => ({ sharedKnowledgeBases: [], getKBPermission: () => 'owner' }) },
@@ -81,16 +83,51 @@ async function setup(t: TestContext, tree: unknown) {
     '@/composables/useAssistantPageContext': { useAssistantPageContext() {} },
     '@/utils/kbPermission': {}, '@/utils/knowledgeDeletion': {}, '@/utils/knowledgeTrace': {},
     '@/utils/knowledgeProcessingStall': stall, '@/api/wiki': {}, '@/api/knowledge-base': {},
-    '@/api/knowledge-base/index': { listKnowledgeFolders, listKnowledgeTags: async () => ({ data: { data: [], total: 0 } }) },
+    '@/api/knowledge-base/index': { listKnowledgeFolders, createKnowledgeFolder, listKnowledgeTags: async () => ({ data: { data: [], total: 0 } }) },
   })
   await flush()
-  return { ...f, ...page, hook, listKnowledgeFolders }
+  return { ...f, ...page, hook, listKnowledgeFolders, createKnowledgeFolder, message }
 }
 
 async function selectFolder(f: Awaited<ReturnType<typeof setup>>, path: string) {
   f.vm.selectedFolderPath = path
   await flush()
 }
+
+test('the folder sidebar is shown by default even when no folder exists yet', async t => {
+  const f = await setup(t, { root_document_count: 0, total_document_count: 0, folders: [] })
+  assert.equal(f.vm.showFolderTree, true)
+  assert.equal(f.vm.folderTreeCollapsed, false)
+  assert.equal(f.vm.visibleSubFolders.length, 0)
+})
+
+test('the document toolbar exposes the new-folder action', () => {
+  assert.match(source, /@click="startCreateFolder"/)
+  assert.match(source, /knowledgeBase\.folderTree\.newFolder/)
+  assert.match(source, /@create="handleFolderCreate"/)
+  assert.match(source, /folderTreeRef\.value\?\.startCreate/)
+})
+
+test('creating a folder posts its path and navigates into it', async t => {
+  const f = await setup(t, syncedTree)
+  await selectFolder(f, '培训材料库')
+  await f.vm.handleFolderCreate({ parent: '培训材料库', name: '2025', path: '培训材料库/2025' })
+  await flush()
+  assert.deepEqual(Array.from(f.createKnowledgeFolder.mock.calls[0].arguments), ['kb', '培训材料库/2025'])
+  assert.equal(f.vm.selectedFolderPath, '培训材料库/2025')
+  assert.equal(f.message.success.mock.callCount(), 1)
+})
+
+test('a failed folder creation reports an error and stays put', async t => {
+  const f = await setup(t, syncedTree)
+  f.createKnowledgeFolder.mock.mockImplementation(async () => {
+    throw new Error('duplicate folder')
+  })
+  await f.vm.handleFolderCreate({ parent: '', name: '培训材料库', path: '培训材料库' })
+  await flush()
+  assert.equal(f.vm.selectedFolderPath, '')
+  assert.equal(f.message.error.mock.calls[0].arguments[0], 'duplicate folder')
+})
 
 // ── Breadcrumb ──────────────────────────────────────────────────────────────
 

@@ -151,3 +151,10 @@ test('the root row shows the knowledge base total, not the root-level count', as
   assert.match(row, /kb-folder-row__count[^>]*>17</)
   assert.doesNotMatch(row, /kb-folder-row__count[^>]*>3</)
 })
+
+test('the folder tree exposes inline folder creation and its row-menu action', () => {
+  assert.match(tree, /defineExpose\(\{ startCreate \}\)/)
+  assert.match(tree, /emit\('create', \{ parent, name, path \}\)/)
+  assert.match(tree, /knowledgeBase\.folderTree\.newFolder/)
+  assert.match(tree, /knowledgeBase\.folderTree\.newFolderChild/)
+})

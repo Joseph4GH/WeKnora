@@ -1535,6 +1535,7 @@ definitions:
     - x-goog-api-key
     - none
     - signed
+    - copilot-cli
     type: string
     x-enum-varnames:
     - AuthBearer
@@ -1543,6 +1544,7 @@ definitions:
     - AuthGoogleAPIKey
     - AuthNone
     - AuthSigned
+    - AuthCopilotCLI
   github_com_Tencent_WeKnora_internal_models_providers.CredentialLabel:
     properties:
       hint:
@@ -11672,6 +11674,15 @@ definitions:
     - name
     - trigger
     type: object
+  internal_handler.CreateKnowledgeFolderRequest:
+    properties:
+      folder_path:
+        description: Canonical or user-typed folder path, e.g. "docs/spec".
+        type: string
+        x-agent: true
+    required:
+    - folder_path
+    type: object
   internal_handler.CreateKnowledgeFromURLRequest:
     properties:
       channel:
@@ -11866,6 +11877,18 @@ definitions:
       supported:
         type: boolean
     type: object
+  internal_handler.DiscoverGitHubCopilotModelsRequest:
+    properties:
+      api_key:
+        type: string
+      host:
+        type: string
+      model_id:
+        description: |-
+          ModelID lets the editor reuse the credential stored on an existing row
+          without ever receiving the secret back from the server.
+        type: string
+    type: object
   internal_handler.DownloadTask:
     properties:
       endTime:
@@ -11998,6 +12021,12 @@ definitions:
     properties:
       text:
         type: string
+    type: object
+  internal_handler.FolderCreateData:
+    properties:
+      folder_path:
+        type: string
+        x-agent: true
     type: object
   internal_handler.FolderMoveData:
     properties:
@@ -21105,6 +21134,56 @@ paths:
         is documents with no folder and meta.total_document_count is every document.
         Sub-folders are not listed; filter knowledge.list by folder_path to look inside
         one.
+    post:
+      consumes:
+      - application/json
+      description: 在知识库中新建一个空目录。目录以路径表示，上级目录不存在时会随目录树一并展示；已存在的目录会返回错误
+      parameters:
+      - description: 知识库ID
+        in: path
+        name: id
+        required: true
+        type: string
+        x-agent: knowledge_base_id
+      - description: 新建目录请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.CreateKnowledgeFolderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 创建成功
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_handler.FolderCreateData'
+              type: object
+        "400":
+          description: 请求参数错误
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "403":
+          description: 权限不足
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 新建目录
+      tags:
+      - 知识管理
+      x-agent:
+        id: knowledge.create_folder
+        label: name
+        risk: write
+        target: knowledge_base.get
+      x-agent-hint: Creates an empty document folder at a path such as docs/spec.
+        Fails if the folder already exists. Nothing is reparsed.
     put:
       consumes:
       - application/json
@@ -26178,6 +26257,36 @@ paths:
       x-agent-hint: 'One catalog provider with the models it offers: model_name is
         what model_draft.model_name takes in open_page. Pass model_type to keep one
         kind, and keyword when the list is truncated.'
+  /models/providers/github-copilot/models:
+    post:
+      consumes:
+      - application/json
+      description: 使用服务器上的 GitHub Copilot CLI 登录凭证（或显式提供的 Token）查询当前订阅可用的模型与端点。模型列表由订阅实时返回，不使用静态目录。
+      parameters:
+      - description: '{model_id?, host?, api_key?}'
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.DiscoverGitHubCopilotModelsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 当前订阅的模型列表与账号信息
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: 请求参数错误或凭证不可用
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 获取 GitHub Copilot 当前订阅可用模型
+      tags:
+      - 模型管理
   /models/weknoracloud/status:
     get:
       description: 检查当前空间的 WeKnoraCloud 凭证是否完好；needs_reinit=true 表示需要重新保存

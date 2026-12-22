@@ -7,6 +7,16 @@
           :title="t('knowledgeBase.folderTree.totalDocuments', { count: tree.total_document_count })">
           {{ t('knowledgeBase.folderTree.totalDocuments', { count: tree.total_document_count }) }}
         </span>
+        <t-tooltip v-if="canEdit" :content="t('knowledgeBase.folderTree.newFolder')" placement="top">
+          <button
+            type="button"
+            class="kb-folder-tree__icon-btn"
+            :aria-label="t('knowledgeBase.folderTree.newFolder')"
+            @click="startCreate(selectedPath)"
+          >
+            <t-icon name="folder-add" size="16px" />
+          </button>
+        </t-tooltip>
         <t-tooltip :content="t('knowledgeBase.folderTree.collapse')" placement="top">
           <button
             type="button"
@@ -37,9 +47,32 @@
         </div>
       </template>
       <template v-else>
+        <template
+          v-for="row in displayRows"
+          :key="row.kind === 'draft' ? '__draft__' : (row.path || '__root__')"
+        >
         <div
-          v-for="row in rows"
-          :key="row.path || '__root__'"
+          v-if="row.kind === 'draft'"
+          class="kb-folder-row is-draft"
+          :style="{ '--kb-folder-depth': row.depth }"
+          @click.stop
+        >
+          <span class="kb-folder-row__toggle-placeholder" aria-hidden="true" />
+          <t-icon name="folder" class="kb-folder-row__icon" />
+          <input
+            ref="createInputRef"
+            v-model="createValue"
+            class="kb-folder-row__rename"
+            :placeholder="t('knowledgeBase.folderTree.newFolderPlaceholder')"
+            :aria-label="t('knowledgeBase.folderTree.newFolderPlaceholder')"
+            @click.stop
+            @keydown.enter.stop.prevent="commitCreate"
+            @keydown.esc.stop.prevent="cancelCreate"
+            @blur="commitCreate"
+          />
+        </div>
+        <div
+          v-else
           class="kb-folder-row"
           :class="{
             active: selectedPath === row.path,
@@ -117,6 +150,10 @@
                 </button>
                 <template #content>
                   <div class="popup-menu kb-folder-row__menu" @click.stop>
+                    <div class="popup-menu-item" @click="onFolderMenuCreate(row)">
+                      <t-icon name="folder-add" class="menu-icon" />
+                      <span>{{ t('knowledgeBase.folderTree.newFolderChild') }}</span>
+                    </div>
                     <div class="popup-menu-item" @click="onFolderMenuRename(row)">
                       <t-icon name="edit" class="menu-icon" />
                       <span>{{ t('knowledgeBase.folderTree.rename') }}</span>
@@ -127,6 +164,7 @@
             </span>
           </template>
         </div>
+        </template>
       </template>
     </div>
   </aside>
@@ -139,7 +177,9 @@ import type { KnowledgeFolderTree } from '@/api/knowledge-base/index'
 import {
   buildFolderRows,
   folderAncestorPaths,
+  folderPathExists,
   joinFolderPath,
+  normalizeFolderPath,
   ROOT_FOLDER_PATH,
   type FolderRow,
 } from '../folderTree'
@@ -162,6 +202,7 @@ const emit = defineEmits<{
   select: [path: string]
   'update:collapsed': [collapsed: boolean]
   rename: [payload: { from: string; to: string }]
+  create: [payload: { parent: string; name: string; path: string }]
 }>()
 
 const { t } = useI18n()
@@ -174,8 +215,42 @@ const renamingPath = ref<string | null>(null)
 const menuOpenPath = ref<string | null>(null)
 const renameValue = ref('')
 const renameInputRef = ref<HTMLInputElement | HTMLInputElement[] | null>(null)
+// Inline new-folder input: null means no draft row. The root's own path is
+// '', so null is deliberately used as the "not creating" sentinel.
+const creatingParent = ref<string | null>(null)
+const createValue = ref('')
+const createInputRef = ref<HTMLInputElement | HTMLInputElement[] | null>(null)
+
+type DraftRow = {
+  kind: 'draft'
+  path: string
+  name: string
+  depth: number
+  documentCount: number
+  totalCount: number
+  hasChildren: boolean
+}
+
+type DisplayRow = FolderRow | DraftRow
 
 const rows = computed(() => buildFolderRows(props.tree, expanded.value))
+const displayRows = computed<DisplayRow[]>(() => {
+  const base = rows.value
+  const parent = creatingParent.value
+  if (parent === null) return base
+  const index = base.findIndex((row) => row.path === parent)
+  if (index < 0) return base
+  const draft: DraftRow = {
+    kind: 'draft',
+    path: '__draft__',
+    name: '',
+    depth: base[index].depth + 1,
+    documentCount: 0,
+    totalCount: 0,
+    hasChildren: false,
+  }
+  return [...base.slice(0, index + 1), draft, ...base.slice(index + 1)]
+})
 
 const isExpanded = (path: string) => expanded.value.has(path)
 
@@ -223,6 +298,45 @@ const commitRename = (row: FolderRow) => {
   emit('rename', { from: row.path, to: joinFolderPath(parent, name) })
 }
 
+// Open the inline create input under `parentPath` (defaults to the selected
+// folder) and expand every ancestor so the draft row is visible.
+const startCreate = async (parentPath: string = props.selectedPath) => {
+  if (!props.canEdit) return
+  let parent = normalizeFolderPath(parentPath)
+  if (parent !== ROOT_FOLDER_PATH && !folderPathExists(props.tree?.folders ?? [], parent)) {
+    parent = ROOT_FOLDER_PATH
+  }
+  creatingParent.value = parent
+  createValue.value = ''
+  const next = new Set(expanded.value)
+  folderAncestorPaths(parent).forEach((path) => next.add(path))
+  expanded.value = next
+  await nextTick()
+  const input = Array.isArray(createInputRef.value) ? createInputRef.value[0] : createInputRef.value
+  input?.focus()
+}
+
+const cancelCreate = () => {
+  creatingParent.value = null
+  createValue.value = ''
+}
+
+const commitCreate = () => {
+  if (creatingParent.value === null) return
+  const parent = creatingParent.value
+  const name = createValue.value.trim()
+  cancelCreate()
+  if (!name) return
+  const path = joinFolderPath(parent, name)
+  if (!path || path === parent) return
+  emit('create', { parent, name, path })
+}
+
+const onFolderMenuCreate = async (row: FolderRow) => {
+  menuOpenPath.value = null
+  await startCreate(row.path)
+}
+
 // Keep the selected folder reachable: expand the root and every folder above
 // the active path, both on first load and when the selection changes from
 // elsewhere (e.g. opening a folder from the document list).
@@ -248,6 +362,8 @@ watch(
   },
   { immediate: true },
 )
+
+defineExpose({ startCreate })
 </script>
 
 <style scoped lang="less">
@@ -516,6 +632,14 @@ watch(
 
 .kb-folder-row__menu {
   min-width: 140px;
+}
+
+.kb-folder-row.is-draft {
+  cursor: default;
+
+  &:hover {
+    background: transparent;
+  }
 }
 
 .kb-folder-row__rename {

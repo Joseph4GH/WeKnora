@@ -1446,7 +1446,12 @@ export default {
       renamePlaceholder: 'Название папки',
       renameSuccess: 'Папка переименована',
       renameFailed: 'Не удалось переименовать папку',
-      renameInvalid: 'Папку нельзя переместить внутрь себя'
+      renameInvalid: 'Папку нельзя переместить внутрь себя',
+      newFolder: 'Новая папка',
+      newFolderChild: 'Новая вложенная папка',
+      newFolderPlaceholder: 'Название папки',
+      createSuccess: 'Папка создана',
+      createFailed: 'Не удалось создать папку'
     },
     moveToFolder: {
       action: 'Переместить в папку',
