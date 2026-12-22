@@ -165,6 +165,7 @@ build_docreader_image() {
         --build-arg PLATFORM=$PLATFORM \
         --build-arg TARGETARCH=$TARGETARCH \
         --build-arg APT_MIRROR="${APT_MIRROR:-}" \
+        --build-arg GITHUB_PROXY="${GITHUB_PROXY:-}" \
         --build-arg PLAYWRIGHT_DOWNLOAD_HOST="${PLAYWRIGHT_DOWNLOAD_HOST:-}" \
         --build-arg PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST="${PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST:-}" \
         --build-arg VERSION_ARG="$VERSION" \
