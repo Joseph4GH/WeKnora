@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"runtime"
@@ -344,6 +345,11 @@ func Discover(ctx context.Context, tokenOverride, host string) (*Result, error) 
 	baseURL := strings.TrimRight(strings.TrimSpace(user.Endpoints.API), "/")
 	if baseURL == "" {
 		baseURL = FallbackAPIBase(host)
+	} else {
+		baseURL, err = ValidateEndpointURL(baseURL)
+		if err != nil {
+			return nil, fmt.Errorf("GitHub Copilot returned an unsafe API endpoint: %w", err)
+		}
 	}
 	models, err := fetchModels(ctx, token, baseURL+"/models")
 	if err != nil {
@@ -363,6 +369,34 @@ func Discover(ctx context.Context, tokenOverride, host string) (*Result, error) 
 		BaseURL: baseURL,
 		Models:  visible,
 	}, nil
+}
+
+// ValidateEndpointURL checks the seat-specific API endpoint reported by
+// /copilot_internal/user before a credential is sent to it. Only HTTPS URLs on
+// GitHub-controlled Copilot hosts are accepted: the SSRF policy exempts these
+// hosts' DNS answers from the fake-IP block, so the host allowlist is the
+// boundary that keeps the Copilot token from being forwarded anywhere else.
+func ValidateEndpointURL(raw string) (string, error) {
+	trimmed := strings.TrimRight(strings.TrimSpace(raw), "/")
+	if trimmed == "" {
+		return "", errors.New("empty GitHub Copilot API endpoint")
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil {
+		return "", fmt.Errorf("invalid GitHub Copilot API endpoint: %w", err)
+	}
+	if !strings.EqualFold(parsed.Scheme, "https") || parsed.Hostname() == "" {
+		return "", fmt.Errorf("GitHub Copilot API endpoint %q must use https", raw)
+	}
+	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return "", fmt.Errorf("GitHub Copilot API endpoint %q must not carry credentials, query or fragment", raw)
+	}
+	host := strings.ToLower(strings.TrimSuffix(parsed.Hostname(), "."))
+	if host != "githubcopilot.com" && !strings.HasSuffix(host, ".githubcopilot.com") &&
+		!strings.HasSuffix(host, ".ghe.com") {
+		return "", fmt.Errorf("unsupported GitHub Copilot API endpoint host %q", parsed.Hostname())
+	}
+	return trimmed, nil
 }
 
 func fetchUser(ctx context.Context, token, url string) (*UserInfo, error) {
@@ -391,6 +425,21 @@ func fetchModels(ctx context.Context, token, url string) ([]Model, error) {
 	return payload.Data, nil
 }
 
+// copilotHTTPClient only talks to GitHub-controlled Copilot hosts (enforced by
+// ValidateHost / ValidateEndpointURL). It keeps the SSRF-safe transport so
+// redirects and dial-time DNS answers stay validated, while ProxyFromEnvironment
+// lets deployments that reach GitHub through an explicit HTTP proxy work too.
+var copilotHTTPClient = secutils.NewSSRFSafeHTTPClientWithTransport(
+	secutils.SSRFSafeHTTPClientConfig{Timeout: 20 * time.Second, MaxRedirects: 5},
+	&http.Transport{
+		Proxy:               http.ProxyFromEnvironment,
+		DialContext:         secutils.SSRFSafeDialContext,
+		TLSHandshakeTimeout: 10 * time.Second,
+		IdleConnTimeout:     90 * time.Second,
+		MaxIdleConnsPerHost: 5,
+	},
+)
+
 func getJSON(ctx context.Context, url, token string) ([]byte, error) {
 	if err := secutils.ValidateURLForSSRF(url); err != nil {
 		return nil, fmt.Errorf("GitHub Copilot endpoint rejected: %w", err)
@@ -406,8 +455,7 @@ func getJSON(ctx context.Context, url, token string) ([]byte, error) {
 	req.Header.Set("Copilot-Integration-Id", CopilotIntegrationID)
 	req.Header.Set("Editor-Version", EditorVersion)
 
-	client := &http.Client{Timeout: 20 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := copilotHTTPClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("request GitHub Copilot API: %w", err)
 	}

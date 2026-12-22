@@ -126,6 +126,34 @@ func TestValidateHost(t *testing.T) {
 	}
 }
 
+func TestValidateEndpointURL(t *testing.T) {
+	accept := []string{
+		"https://api.githubcopilot.com",
+		"https://api.individual.githubcopilot.com/",
+		"https://api.business.githubcopilot.com",
+		"https://copilot-api.acme.ghe.com",
+	}
+	for _, raw := range accept {
+		if got, err := ValidateEndpointURL(raw); err != nil || got == "" {
+			t.Errorf("ValidateEndpointURL(%q) = %q, %v; want accepted", raw, got, err)
+		}
+	}
+	reject := []string{
+		"",
+		"http://api.githubcopilot.com",
+		"https://evil.example.com",
+		"https://api.githubcopilot.com.evil.example",
+		"https://user:pass@api.githubcopilot.com",
+		"https://api.githubcopilot.com?next=evil",
+		"https://198.18.0.28",
+	}
+	for _, raw := range reject {
+		if got, err := ValidateEndpointURL(raw); err == nil {
+			t.Errorf("ValidateEndpointURL(%q) accepted %q", raw, got)
+		}
+	}
+}
+
 func TestThinkingLevelsOverride(t *testing.T) {
 	model := Model{ID: "gpt-5"}
 	model.Capabilities.Supports.ReasoningEffort = []string{"low", "medium", "high"}

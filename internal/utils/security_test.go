@@ -327,3 +327,31 @@ func parseIPForTest(t *testing.T, s string) net.IP {
 	}
 	return ip
 }
+
+func TestAllowTrustedProxyFakeIP(t *testing.T) {
+	fake := net.ParseIP("198.18.0.28")
+	public := net.ParseIP("140.82.121.6")
+	cases := []struct {
+		host string
+		ip   net.IP
+		want bool
+	}{
+		{"api.github.com", fake, true},
+		{"api.githubcopilot.com", fake, true},
+		{"api.enterprise.githubcopilot.com", fake, true},
+		{"copilot-api.acme.ghe.com", fake, true},
+		{"API.GITHUB.COM.", fake, true},
+		{"api.github.com", public, false},
+		{"evil.example.com", fake, false},
+		{"api.github.com.evil.example", fake, false},
+		{"api.githubcopilot.com.evil.example", fake, false},
+		{"api.github.com", net.ParseIP("::ffff:0:c612:1c"), true},
+		{"api.github.com", net.ParseIP("64:ff9b::c612:1c"), true},
+		{"evil.example.com", net.ParseIP("::ffff:0:c612:1c"), false},
+	}
+	for _, tc := range cases {
+		if got := allowTrustedProxyFakeIP(tc.host, tc.ip); got != tc.want {
+			t.Errorf("allowTrustedProxyFakeIP(%q, %s) = %v, want %v", tc.host, tc.ip, got, tc.want)
+		}
+	}
+}
