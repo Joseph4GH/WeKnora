@@ -346,3 +346,67 @@ export function getWeKnoraCloudStatus(): Promise<WeKnoraCloudStatusResult> {
       })
   })
 }
+
+
+// ----------------------------------------------------------------------------
+// GitHub Copilot live subscription models
+// ----------------------------------------------------------------------------
+
+export interface GitHubCopilotAccount {
+  login?: string
+  plan?: string
+}
+
+// One model returned by the subscription-specific Copilot /models endpoint.
+// Mirrors handler.GitHubCopilotModelDTO. `spec` is applied to the saved row's
+// parameters.spec so runtime capabilities match what the subscription reports.
+export interface GitHubCopilotModel {
+  id: string
+  name: string
+  vendor?: string
+  api: string
+  input: string[]
+  reasoning: boolean
+  context_window?: number
+  max_output_tokens?: number
+  thinking_levels: ReasoningEffortLevel[]
+  spec: ModelSpecOverride
+}
+
+export interface GitHubCopilotModelsResult {
+  account?: GitHubCopilotAccount
+  base_url: string
+  host: string
+  models: GitHubCopilotModel[]
+}
+
+export interface GitHubCopilotModelsQuery {
+  // Existing row id lets the backend reuse its stored credential.
+  model_id?: string
+  host?: string
+  // Optional pasted token when the CLI login is not readable by the server.
+  api_key?: string
+}
+
+// Fetch the models the current GitHub Copilot subscription can actually use.
+// This is deliberately a live call: seat type, organization policy and model
+// rollouts differ per account, so the list is never a static catalog.
+export function listGitHubCopilotModels(
+  query: GitHubCopilotModelsQuery = {},
+): Promise<GitHubCopilotModelsResult> {
+  const payload: Record<string, string> = {}
+  for (const [key, value] of Object.entries(query)) {
+    const trimmed = String(value ?? '').trim()
+    if (trimmed) payload[key] = trimmed
+  }
+  return post('/api/v1/models/providers/github-copilot/models', payload).then((response: any) => {
+    if (response?.success && response?.data) {
+      const data = response.data as GitHubCopilotModelsResult
+      return {
+        ...data,
+        models: Array.isArray(data.models) ? data.models : [],
+      }
+    }
+    throw new Error(response?.message || t('error.model.getFailed'))
+  })
+}

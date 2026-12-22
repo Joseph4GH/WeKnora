@@ -569,6 +569,18 @@ export default {
       providerLabel: '服務商',
       providerPlaceholder: '選擇模型服務商',
       providerDocs: '查看 {provider} 的模型文件',
+      copilot: {
+      hint: '預設複用伺服器上的 GitHub Copilot CLI 登入憑證；若無法讀取該憑證，請在下方貼上 Token。',
+      refresh: '重新整理模型清單',
+      loading: '正在讀取目前 GitHub Copilot 訂閱的可用模型…',
+      loaded: '目前訂閱可用 {count} 個模型',
+      empty: '目前訂閱沒有可用模型',
+      account: '已連線 GitHub 帳號：{login}',
+      selectHint: '模型清單來自目前 GitHub Copilot 訂閱，會隨訂閱權益變化。',
+      selectRequired: '請從目前訂閱的模型清單中選擇一個模型',
+      refreshed: '已重新整理，目前訂閱可用 {count} 個模型',
+      loadFailed: '讀取 GitHub Copilot 訂閱模型失敗'
+      },
       validation: {
         extraFieldRequired: '請填寫 {name}',
         modelNameRequired: '請輸入模型名稱',

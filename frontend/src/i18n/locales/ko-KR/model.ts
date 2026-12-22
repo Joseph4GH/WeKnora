@@ -569,6 +569,18 @@ export default {
       providerLabel: '프로바이더',
       providerPlaceholder: '모델 프로바이더 선택',
       providerDocs: '{provider} 모델 문서 보기',
+      copilot: {
+      hint: '기본적으로 서버의 GitHub Copilot CLI 로그인 자격 증명을 재사용합니다. 읽을 수 없는 경우에만 아래에 토큰을 붙여넣으세요.',
+      refresh: '모델 목록 새로고침',
+      loading: '현재 GitHub Copilot 구독에서 사용 가능한 모델을 불러오는 중…',
+      loaded: '현재 구독에서 {count}개 모델을 사용할 수 있습니다',
+      empty: '현재 구독에서 사용할 수 있는 모델이 없습니다',
+      account: '연결된 GitHub 계정: {login}',
+      selectHint: '모델 목록은 현재 GitHub Copilot 구독에서 가져오며 구독 권한에 따라 달라집니다.',
+      selectRequired: '현재 구독 모델 목록에서 모델을 선택하세요',
+      refreshed: '새로고침됨: 현재 {count}개 모델을 사용할 수 있습니다',
+      loadFailed: 'GitHub Copilot 구독 모델 목록을 불러오지 못했습니다'
+      },
       validation: {
         extraFieldRequired: '{name}을(를) 입력하세요',
         modelNameRequired: '모델 이름을 입력해주세요',

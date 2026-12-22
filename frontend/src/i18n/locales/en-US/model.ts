@@ -423,7 +423,19 @@ export default {
       },
       providerLabel: 'Provider',
       providerPlaceholder: 'Select model provider',
-      providerDocs: 'Read the {provider} model docs'
+      providerDocs: 'Read the {provider} model docs',
+      copilot: {
+      hint: 'Reuses the GitHub Copilot CLI login on the server by default; paste a token below only when that credential is unavailable.',
+      refresh: 'Refresh models',
+      loading: 'Loading models available to this GitHub Copilot subscription…',
+      loaded: '{count} models available to this subscription',
+      empty: 'No models are available to this subscription',
+      account: 'Connected GitHub account: {login}',
+      selectHint: 'Models come from the current GitHub Copilot subscription and change with its entitlements.',
+      selectRequired: 'Select a model from the current subscription list',
+      refreshed: 'Refreshed: {count} models available to this subscription',
+      loadFailed: 'Failed to load GitHub Copilot subscription models'
+      }
     },
     builtinTag: 'Built-in'
   },

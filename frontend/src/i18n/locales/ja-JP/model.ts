@@ -423,7 +423,19 @@ export default {
       },
       providerLabel: 'プロバイダ',
       providerPlaceholder: 'モデルプロバイダを選択',
-      providerDocs: '{provider} のモデルドキュメントを見る'
+      providerDocs: '{provider} のモデルドキュメントを見る',
+      copilot: {
+      hint: '既定ではサーバー上の GitHub Copilot CLI のログイン資格情報を利用します。読み取れない場合のみ、下にトークンを貼り付けてください。',
+      refresh: 'モデル一覧を更新',
+      loading: '現在の GitHub Copilot サブスクリプションで利用可能なモデルを読み込み中…',
+      loaded: '現在のサブスクリプションで {count} 個のモデルが利用可能です',
+      empty: '現在のサブスクリプションで利用可能なモデルはありません',
+      account: '接続中の GitHub アカウント：{login}',
+      selectHint: 'モデル一覧は現在の GitHub Copilot サブスクリプションから取得され、権利内容に応じて変わります。',
+      selectRequired: '現在のサブスクリプションのモデル一覧からモデルを選択してください',
+      refreshed: '更新しました。現在 {count} 個のモデルが利用可能です',
+      loadFailed: 'GitHub Copilot サブスクリプションのモデル一覧を読み込めませんでした'
+      }
     },
     builtinTag: '組み込み'
   },

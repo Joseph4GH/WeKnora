@@ -569,6 +569,18 @@ export default {
       providerLabel: 'Провайдер',
       providerPlaceholder: 'Выберите провайдера модели',
       providerDocs: 'Документация моделей {provider}',
+      copilot: {
+      hint: 'По умолчанию используется вход GitHub Copilot CLI на сервере; вставьте токен ниже только если эти данные недоступны.',
+      refresh: 'Обновить список моделей',
+      loading: 'Загрузка моделей, доступных текущей подписке GitHub Copilot…',
+      loaded: 'В текущей подписке доступно моделей: {count}',
+      empty: 'В текущей подписке нет доступных моделей',
+      account: 'Подключённая учётная запись GitHub: {login}',
+      selectHint: 'Список моделей берётся из текущей подписки GitHub Copilot и меняется вместе с её правами.',
+      selectRequired: 'Выберите модель из списка текущей подписки',
+      refreshed: 'Обновлено: в текущей подписке доступно моделей: {count}',
+      loadFailed: 'Не удалось загрузить модели подписки GitHub Copilot'
+      },
       validation: {
         extraFieldRequired: 'Заполните {name}',
         modelNameRequired: 'Введите название модели',
