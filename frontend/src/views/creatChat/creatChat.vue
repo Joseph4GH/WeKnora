@@ -1,8 +1,18 @@
 <template>
     <div class="dialogue-wrap">
         <div class="dialogue-answers">
-            <div class="dialogue-title" style="--wails-draggable: drag">
-                <span style="--wails-draggable: drag">{{ $t('createChat.title') }}</span>
+            <div class="rdkm-hero" style="--wails-draggable: drag">
+                <div class="rdkm-hero__eyebrow">
+                    <span class="rdkm-hero__rule"></span>
+                    RDKM // R&amp;D KNOWLEDGE MANAGEMENT
+                </div>
+                <div class="rdkm-hero__brand">
+                    <img class="rdkm-hero__mark" src="@/assets/img/rdkm-mark.svg" alt="" />
+                    <div class="rdkm-hero__copy">
+                        <span class="rdkm-hero__kicker">研发知识 · 智慧涌现 <em>KNOWLEDGE INTO WISDOM</em></span>
+                        <h1 class="dialogue-title" style="--wails-draggable: drag">{{ $t('createChat.title') }}</h1>
+                    </div>
+                </div>
             </div>
             <!-- 推荐问题 -->
             <div ref="sqContainerRef" class="suggested-questions-container">
@@ -321,7 +331,13 @@ async function openProjectDir() {
     display: flex;
     justify-content: center;
     align-items: center;
-    // position: relative;
+    position: relative;
+    // 工程蓝图网格：低对比、只在页面底色上轻微显影
+    background-image:
+        linear-gradient(to right, color-mix(in srgb, var(--rdkm-ink) 4%, transparent) 1px, transparent 1px),
+        linear-gradient(to bottom, color-mix(in srgb, var(--rdkm-ink) 4%, transparent) 1px, transparent 1px);
+    background-size: 48px 48px;
+    background-position: center top;
 }
 
 .dialogue-answers {
@@ -399,31 +415,83 @@ async function openProjectDir() {
     cursor: pointer;
 }
 
-.dialogue-title {
+.rdkm-hero {
+    width: 100%;
     display: flex;
-    color: var(--td-text-color-primary);
-    font-family: var(--app-font-family);
-    font-size: 28px;
-    font-weight: 600;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 0 16px;
+    box-sizing: border-box;
+}
+
+.rdkm-hero__eyebrow {
+    display: flex;
     align-items: center;
-    margin-bottom: 0;
+    gap: 10px;
+    font-family: var(--app-font-family-mono);
+    font-size: var(--app-text-xs);
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    color: var(--rdkm-red);
+    text-transform: uppercase;
+}
 
-    .icon {
-        display: flex;
-        width: 32px;
-        height: 32px;
-        justify-content: center;
-        align-items: center;
-        border-radius: var(--app-radius-sm);
-        background: var(--td-bg-color-container);
-        box-shadow: var(--td-shadow-1);
-        margin-right: 12px;
+.rdkm-hero__rule {
+    display: inline-block;
+    width: 32px;
+    height: 3px;
+    background: var(--rdkm-red);
+    flex-shrink: 0;
+}
 
-        .logo_img {
-            height: 24px;
-            width: 24px;
-        }
+.rdkm-hero__brand {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
+}
+
+.rdkm-hero__mark {
+    width: 64px;
+    height: 64px;
+    flex-shrink: 0;
+}
+
+.rdkm-hero__copy {
+    min-width: 0;
+}
+
+.rdkm-hero__kicker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 4px;
+    font-size: var(--app-text-sm);
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    color: var(--rdkm-steel);
+
+    em {
+        font-style: normal;
+        font-family: var(--app-font-family-mono);
+        font-size: var(--app-text-2xs);
+        font-weight: 600;
+        letter-spacing: 0.2em;
+        color: var(--rdkm-mute);
     }
+}
+
+.dialogue-title {
+    display: block;
+    margin: 0;
+    color: var(--td-text-color-primary);
+    font-family: var(--rdkm-font-display);
+    font-size: var(--app-text-4xl);
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: 0.005em;
 }
 
 @import '../../components/css/suggested-questions.less';
@@ -443,6 +511,19 @@ async function openProjectDir() {
     margin: 0;
     padding: 0 16px;
     transition: height 0.35s @suggested-ease;
+}
+
+// 首页推荐问题：左对齐的工业风方角卡片
+:deep(.suggested-questions-container) {
+    align-items: flex-start;
+}
+
+:deep(.suggested-questions-title-row) {
+    text-align: left;
+}
+
+:deep(.suggested-questions-grid) {
+    justify-content: flex-start;
 }
 
 .suggested-questions-inner {

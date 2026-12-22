@@ -300,6 +300,56 @@ func isRestrictedIP(ip net.IP) (bool, string) {
 	return true, reason
 }
 
+// proxyFakeIPNet is the RFC 2544 benchmarking range that local TUN proxies
+// (Clash/Mihomo/Surge fake-IP mode and similar tools) hand out for every
+// domain name. Connections to these addresses are intercepted by the local
+// proxy and mapped back to the requested hostname, so DNS answers for a
+// trusted public host legitimately land here.
+var proxyFakeIPNet = func() *net.IPNet {
+	_, network, err := net.ParseCIDR("198.18.0.0/15")
+	if err != nil {
+		panic(fmt.Sprintf("invalid proxy fake-IP CIDR: %v", err))
+	}
+	return network
+}()
+
+// isTrustedProxyFakeIPHost reports whether host is a fixed, GitHub-controlled
+// Copilot endpoint. Only these hosts may keep a 198.18.0.0/15 DNS answer:
+// they are never user-supplied destinations, so allowing the fake-IP answer
+// does not open a path to arbitrary internal services. api.github.com serves
+// /copilot_internal/user; *.githubcopilot.com and *.ghe.com (GitHub
+// Enterprise Cloud data residency) serve /models and chat completions.
+func isTrustedProxyFakeIPHost(host string) bool {
+	h := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	if h == "" {
+		return false
+	}
+	if h == "api.github.com" || h == "githubcopilot.com" {
+		return true
+	}
+	return strings.HasSuffix(h, ".githubcopilot.com") || strings.HasSuffix(h, ".ghe.com")
+}
+
+// allowTrustedProxyFakeIP reports whether a restricted DNS answer for host may
+// be treated as a local proxy fake-IP address instead of an SSRF violation.
+func allowTrustedProxyFakeIP(host string, ip net.IP) bool {
+	if !isTrustedProxyFakeIPHost(host) {
+		return false
+	}
+	if ip4 := ip.To4(); ip4 != nil {
+		return proxyFakeIPNet.Contains(ip4)
+	}
+	// Some fake-IP resolvers also hand out the mapped answer in an IPv6
+	// transition spelling (for example ::ffff:0:cb00:1c), which ipclass
+	// classifies by its embedded IPv4 address.
+	if embedded, ok := ipclass.EmbeddedIPv4(ip); ok {
+		if ip4 := embedded.To4(); ip4 != nil {
+			return proxyFakeIPNet.Contains(ip4)
+		}
+	}
+	return false
+}
+
 // IsPublicIP returns true if the IP is safe for outbound fetch (not private, loopback, link-local, etc.).
 // Used for DNS pinning: after resolving a hostname we pick the first public IP and pin all requests to it.
 func IsPublicIP(ip net.IP) bool {
@@ -427,6 +477,9 @@ func isSSRFSafeURL(rawURL string) (bool, string) {
 	// Check if any resolved IP is restricted
 	for _, resolvedIP := range ips {
 		if restricted, reason := isRestrictedIP(resolvedIP); restricted {
+			if allowTrustedProxyFakeIP(hostname, resolvedIP) {
+				continue
+			}
 			return false, fmt.Sprintf("hostname %s resolves to restricted IP %s: %s", hostname, resolvedIP.String(), reason)
 		}
 	}
@@ -927,6 +980,9 @@ func SSRFSafeDialContext(ctx context.Context, network, addr string) (net.Conn, e
 	// Validate all resolved IPs
 	for _, ipAddr := range ips {
 		if restricted, reason := isRestrictedIP(ipAddr.IP); restricted {
+			if allowTrustedProxyFakeIP(host, ipAddr.IP) {
+				continue
+			}
 			return nil, fmt.Errorf("connection blocked: %s resolves to restricted IP %s (%s)", host, ipAddr.IP.String(), reason)
 		}
 	}

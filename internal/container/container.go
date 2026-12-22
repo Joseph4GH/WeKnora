@@ -61,6 +61,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/database"
 	"github.com/Tencent/WeKnora/internal/datasource"
+	atlassianConnector "github.com/Tencent/WeKnora/internal/datasource/connector/atlassian"
 	confluenceConnector "github.com/Tencent/WeKnora/internal/datasource/connector/confluence"
 	dingtalkConnector "github.com/Tencent/WeKnora/internal/datasource/connector/dingtalk"
 	"github.com/Tencent/WeKnora/internal/datasource/connector/feishu/core"
@@ -2237,6 +2238,9 @@ func initConnectorRegistry() (*datasource.ConnectorRegistry, error) {
 	}
 	if err := registry.Register(confluenceConnector.NewConnector()); err != nil {
 		errs = errors.Join(errs, fmt.Errorf("register confluence connector: %w", err))
+	}
+	if err := registry.Register(atlassianConnector.NewConnector()); err != nil {
+		errs = errors.Join(errs, fmt.Errorf("register atlassian connector: %w", err))
 	}
 	if err := registry.Register(yuqueConnector.NewConnector()); err != nil {
 		errs = errors.Join(errs, fmt.Errorf("register yuque connector: %w", err))

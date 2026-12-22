@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
+<g stroke="#FFFFFF" stroke-linejoin="miter" stroke-linecap="square">
+  <polygon points="120,22 205,71 205,169 120,218 35,169 35,71" fill="none" stroke-width="12"/>
+  <g stroke-width="9"><line x1="24" y1="96" x2="35" y2="96"/><line x1="24" y1="120" x2="35" y2="120"/><line x1="24" y1="144" x2="35" y2="144"/><line x1="205" y1="96" x2="216" y2="96"/><line x1="205" y1="120" x2="216" y2="120"/><line x1="205" y1="144" x2="216" y2="144"/></g>
+  <polygon points="64,98 112,84 112,160 64,146" fill="none" stroke-width="8"/>
+  <polygon points="176,98 128,84 128,160 176,146" fill="none" stroke-width="8"/>
+</g>
+<g stroke="#8E97A1" stroke-width="4.5" stroke-linecap="butt"><line x1="78" y1="110" x2="102" y2="103.5"/><line x1="78" y1="124" x2="102" y2="117.5"/><line x1="78" y1="138" x2="96" y2="133"/><line x1="162" y1="110" x2="138" y2="103.5"/><line x1="162" y1="124" x2="138" y2="117.5"/><line x1="162" y1="138" x2="144" y2="133"/></g>
+<polygon points="120,44 133,61 120,78 107,61" fill="#FF3D57"/>
+<line x1="120" y1="78" x2="120" y2="170" stroke="#FF3D57" stroke-width="7" stroke-linecap="butt"/>
+</svg>

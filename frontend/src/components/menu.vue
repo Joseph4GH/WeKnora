@@ -3,8 +3,8 @@
         <!-- 展开时：Logo + 搜索/折叠按钮同行 -->
         <div class="logo_row" v-if="!uiStore.sidebarCollapsed">
             <div class="logo_box" @click="router.push('/platform/knowledge-bases')" style="cursor: pointer;">
-                <img class="logo" src="@/assets/img/weknora.png" alt="">
-                <sup v-if="isLiteEdition" class="lite-badge">Lite</sup>
+                <img class="logo" src="@/assets/img/rdkm-logo-light.svg" alt="RDKM">
+                <sup v-if="isLiteEdition" class="lite-badge">LITE</sup>
             </div>
             <div class="logo_actions">
                 <t-tooltip v-if="assistantStore.entry === 'sidebar'" :content="assistantName" placement="bottom">
@@ -1289,28 +1289,49 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
 <style lang="less" scoped>
 .aside_box {
     // 侧栏水平栅格：图标列与文案列统一对齐（Logo / 菜单 / 会话分组 / 会话行）
-    --sidebar-inset-x: 10px;
+    --sidebar-inset-x: 12px;
     --sidebar-icon-size: 18px;
     --sidebar-channel-icon: 14px;
-    --sidebar-icon-gap: 8px;
-    --sidebar-text-inset: calc(var(--sidebar-inset-x) + var(--sidebar-icon-size) + var(--sidebar-icon-gap)); // 36px
+    --sidebar-icon-gap: 10px;
+    --sidebar-text-inset: calc(var(--sidebar-inset-x) + var(--sidebar-icon-size) + var(--sidebar-icon-gap));
+
+    // RDKM 工业风：侧栏始终采用炭黑底色与白色文字（浅色/深色模式一致），
+    // 通过局部令牌覆盖让内部的 TDesign 组件、会话列表与按钮自动适配深色。
+    --td-bg-color-sidebar: var(--rdkm-sidebar-bg);
+    --td-bg-color-container: var(--rdkm-sidebar-bg-2);
+    --td-bg-color-container-hover: rgba(255, 255, 255, 0.06);
+    --td-bg-color-container-active: rgba(255, 255, 255, 0.1);
+    --td-bg-color-secondarycontainer: rgba(255, 255, 255, 0.08);
+    --td-bg-color-secondarycontainer-hover: rgba(255, 255, 255, 0.12);
+    --td-bg-color-component: rgba(255, 255, 255, 0.08);
+    --td-bg-color-component-hover: rgba(255, 255, 255, 0.14);
+    --td-component-stroke: rgba(255, 255, 255, 0.08);
+    --td-component-border: rgba(255, 255, 255, 0.16);
+    --td-text-color-primary: rgba(255, 255, 255, 0.92);
+    --td-text-color-secondary: rgba(255, 255, 255, 0.62);
+    --td-text-color-placeholder: rgba(255, 255, 255, 0.4);
+    --td-text-color-disabled: rgba(255, 255, 255, 0.26);
+    --td-brand-color: #FF3D57;
+    --td-success-color: #35C27E;
+    --td-warning-color: #F2A900;
+    --td-scrollbar-color: rgba(255, 255, 255, 0.22);
+    --td-scrollbar-hover-color: rgba(255, 255, 255, 0.38);
 
     min-width: 0;
     width: var(--sidebar-width, 260px);
     flex-shrink: 0;
-    padding: 8px 4px 6px;
-    background: var(--td-bg-color-sidebar);
+    padding: 10px 6px 6px;
+    background:
+        linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px) 0 0 / 24px 24px,
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px) 0 0 / 24px 24px,
+        var(--rdkm-sidebar-bg);
     box-sizing: border-box;
-    /* Avoid 100vh because <html> carries a `zoom` multiplier for font-size
-       control; 100vh is evaluated against the unscaled viewport and then
-       scaled, so at "large" the sidebar would extend past the window. The
-       ancestor chain (html/body/#app/.main) is already height: 100%. */
     height: 100%;
     overflow: visible;
     display: flex;
     flex-direction: column;
-    border-right: 1px solid var(--td-component-stroke);
-    box-shadow: 1px 0 0 rgba(0, 0, 0, 0.02);
+    border-right: 1px solid var(--rdkm-sidebar-line);
+    box-shadow: none;
     transition: width 0.25s ease, min-width 0.25s ease;
     position: relative;
 
@@ -1369,11 +1390,11 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        // 保留侧栏顶部留白，让 Logo 和操作按钮与窗口顶边保持舒适间距
-        height: 39px;
-        margin: 0 0 4px;
+        height: 52px;
+        margin: 0 0 10px;
+        padding: 0 2px 0 6px;
         flex-shrink: 0;
-        padding: 0 2px 0 var(--sidebar-inset-x);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     }
 
     .sidebar-toggle {
@@ -1403,17 +1424,22 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
         overflow: hidden;
 
         .logo {
-            width: 108px;
+            width: 132px;
             height: auto;
+            display: block;
         }
 
         .lite-badge {
-            margin-left: 2px;
+            margin-left: 3px;
             align-self: flex-start;
-            margin-top: 2px;
-            font-size: 9px;
-            font-weight: 600;
-            color: var(--td-text-color-placeholder);
+            margin-top: 1px;
+            padding: 1px 4px;
+            font-size: 8px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            color: #FF3D57;
+            border: 1px solid rgba(255, 61, 87, 0.5);
+            line-height: 1.3;
             user-select: none;
             white-space: nowrap;
         }
@@ -1489,12 +1515,17 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
     }
 
     .menu_item_active {
-        border-radius: var(--app-radius-xs);
-        background: var(--td-bg-color-secondarycontainer) !important;
+        border-radius: 0;
+        background: linear-gradient(90deg, rgba(228, 0, 43, 0.3) 0%, rgba(228, 0, 43, 0.06) 100%) !important;
+        box-shadow: inset 3px 0 0 var(--rdkm-red);
 
-        .menu_icon,
         .menu_title {
-            color: var(--td-brand-color) !important;
+            color: #FFFFFF !important;
+            font-weight: 700;
+        }
+
+        .menu_icon .icon {
+            opacity: 1;
         }
     }
 
@@ -1511,12 +1542,12 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        height: 34px;
+        height: 36px;
         padding: 6px 8px 6px var(--sidebar-inset-x);
         box-sizing: border-box;
-        margin-bottom: 1px;
-        border-radius: var(--app-radius-xs);
-        transition: background-color var(--app-motion-base) ease;
+        margin-bottom: 2px;
+        border-radius: 0;
+        transition: background-color var(--app-motion-base) ease, box-shadow var(--app-motion-base) ease;
 
         .menu_item-box {
             display: flex;
@@ -1524,12 +1555,15 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
         }
 
         &:hover {
-            border-radius: var(--app-radius-xs);
-            background: var(--td-bg-color-container-hover);
+            border-radius: 0;
+            background: rgba(255, 255, 255, 0.06);
 
-            .menu_icon,
             .menu_title {
-                color: var(--td-text-color-primary);
+                color: rgba(255, 255, 255, 0.96);
+            }
+
+            .menu_icon .icon {
+                opacity: 0.95;
             }
         }
     }
@@ -1548,6 +1582,10 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
             width: 18px;
             height: 18px;
             overflow: hidden;
+            // 侧栏常驻深色：将黑色 SVG 图标反转为浅色
+            filter: brightness(0) invert(1);
+            opacity: 0.62;
+            transition: opacity var(--app-motion-base) ease;
         }
 
         // 图形几乎占满画布的图标缩小显示，否则会比其他图标大一圈
@@ -1650,12 +1688,14 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
     }
 
     .timeline_header {
-        font-family: var(--app-font-family);
-        font-size: var(--app-text-xs);
-        font-weight: 600;
-        color: var(--td-text-color-disabled);
-        padding-top: 4px;
-        padding-bottom: 1px;
+        font-family: var(--app-font-family-mono);
+        font-size: var(--app-text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.38);
+        padding-top: 8px;
+        padding-bottom: 2px;
         margin-top: 0;
         line-height: 16px;
         user-select: none;
@@ -1884,6 +1924,12 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
         width: 18px;
         height: 18px;
         display: block;
+        filter: brightness(0) invert(1);
+        opacity: 0.62;
+    }
+
+    &:hover .header-icon-img {
+        opacity: 0.95;
     }
 }
 
@@ -2019,11 +2065,6 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
 }
 </style>
 <style lang="less">
-// Dark mode: invert dark logo to light
-html[theme-mode="dark"] .aside_box .logo_box .logo {
-    filter: invert(1) hue-rotate(180deg);
-}
-
 // Dark mode: 滚动条在深色背景下需要更亮的颜色才看得见
 html[theme-mode="dark"] .aside_box .menu_top:hover {
     scrollbar-color: rgba(255, 255, 255, 0.22) transparent;

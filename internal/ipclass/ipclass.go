@@ -188,6 +188,22 @@ func classifyIPv6(ip net.IP) (Class, string) {
 	return Public, ""
 }
 
+// EmbeddedIPv4 reports the IPv4 address carried inside an IPv6 transition or
+// translation address (6to4, NAT64, IPv4-translated, IPv4-compatible). It is
+// used by outbound policy to recognise local proxy fake-IP answers that arrive
+// wrapped in one of these encodings. Teredo is not decoded because its payload
+// is obfuscated.
+func EmbeddedIPv4(ip net.IP) (net.IP, bool) {
+	if len(ip) != net.IPv6len {
+		return nil, false
+	}
+	embedded, _ := embeddedIPv4(ip)
+	if embedded == nil {
+		return nil, false
+	}
+	return embedded, true
+}
+
 // embeddedIPv4 returns the IPv4 address an IPv6 address carries, for the
 // encodings that can reach an IPv4 destination through a relay or translator,
 // along with a name for the encoding.

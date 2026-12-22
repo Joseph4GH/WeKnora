@@ -212,6 +212,29 @@
                 <t-icon name="jump" size="12px" />
               </a>
             </p>
+            <div v-if="isCopilotProvider" class="copilot-status" aria-live="polite">
+              <div class="copilot-status__row">
+                <div class="copilot-status__meta">
+                  <template v-if="copilotAccount && (copilotAccount.login || copilotAccount.plan)">
+                    <span v-if="copilotAccount.login" class="copilot-account">
+                      {{ $t('model.editor.copilot.account', { login: copilotAccount.login }) }}
+                    </span>
+                    <span v-if="copilotAccount.plan" class="copilot-plan">{{ copilotAccount.plan }}</span>
+                  </template>
+                  <span v-else class="form-desc form-desc--inline">{{ $t('model.editor.copilot.hint') }}</span>
+                </div>
+                <t-button variant="outline" size="small" :loading="copilotLoading" @click="refreshCopilotModels">
+                  <template #icon><t-icon name="refresh" /></template>
+                  {{ $t('model.editor.copilot.refresh') }}
+                </t-button>
+              </div>
+              <p v-if="copilotLoading" class="form-desc">{{ $t('model.editor.copilot.loading') }}</p>
+              <p v-else-if="copilotError" class="form-desc form-desc--error">{{ copilotError }}</p>
+              <p v-else-if="copilotModels.length > 0" class="form-desc">
+                {{ $t('model.editor.copilot.loaded', { count: copilotModels.length }) }}
+              </p>
+              <p v-else class="form-desc">{{ $t('model.editor.copilot.empty') }}</p>
+            </div>
           </div>
 
           <!-- WeKnoraCloud 提示信息 -->
@@ -269,7 +292,7 @@
               (OpenAI 兼容接口) 正是这种情况，所以那里根本填不进模型名。
             -->
             <t-input
-              v-if="catalogModelOptions.length === 0"
+              v-if="catalogModelOptions.length === 0 && !isCopilotProvider"
               v-model="formData.modelName"
               :placeholder="getModelNamePlaceholder()"
               :disabled="formData.provider === 'weknoracloud' && wkcCredentialState !== 'configured'"
@@ -281,10 +304,11 @@
               v-else
               v-model="formData.modelName"
               filterable
-              creatable
+              :creatable="!isCopilotProvider"
+              :loading="isCopilotProvider && copilotLoading"
               clearable
               :placeholder="getModelNamePlaceholder()"
-              :disabled="formData.provider === 'weknoracloud' && wkcCredentialState !== 'configured'"
+              :disabled="(formData.provider === 'weknoracloud' && wkcCredentialState !== 'configured') || (isCopilotProvider && copilotLoading && catalogModelOptions.length === 0)"
               :popup-props="{ overlayClassName: 'wk-popover catalog-model-select-popup', overlayInnerStyle: matchTriggerWidth }"
               @create="handleCatalogModelCreate"
               @change="handleCatalogModelChange"
@@ -303,7 +327,9 @@
                 </div>
               </t-option>
             </t-select>
-            <p v-if="catalogModelOptions.length > 0" class="form-desc">{{ $t('model.editor.catalog.hint') }}</p>
+            <p v-if="catalogModelOptions.length > 0" class="form-desc">
+              {{ isCopilotProvider ? $t('model.editor.copilot.selectHint') : $t('model.editor.catalog.hint') }}
+            </p>
           </div>
 
           <div class="form-item">
@@ -331,10 +357,11 @@
               input provides the show/hide toggle.
             -->
             <CredentialResource v-if="isEdit && props.modelData?.id" :api="credentialApi" :fields="credentialFields"
-              :meta="credentialMeta" @changed="invalidateConnectionTest()" />
+              :meta="credentialMeta" @changed="handleCredentialChanged" />
             <t-input v-else v-model="formData.apiKey" type="password"
               :placeholder="apiKeyPlaceholder"
-              class="api-key-input" autocomplete="new-password" spellcheck="false">
+              class="api-key-input" autocomplete="new-password" spellcheck="false"
+              @blur="handleCopilotCredentialBlur">
               <template #prefix-icon><t-icon name="lock-on" /></template>
             </t-input>
             <p v-if="apiKeyHint" class="form-desc">{{ apiKeyHint }}</p>
@@ -377,7 +404,8 @@
             </t-input>
             <t-input v-else :model-value="formData.extraConfig[field.key] || ''"
               :placeholder="extraFieldDisplayPlaceholder(field)"
-              @update:model-value="(v: string) => setExtraConfig(field.key, v)" />
+              @update:model-value="(v: string) => setExtraConfig(field.key, v)"
+              @blur="handleExtraFieldBlur(field.key)" />
           </div>
 
           <!-- 自定义 HTTP Header（类似 OpenAI Python SDK 的 extra_headers） -->
@@ -629,6 +657,8 @@ import {
   getWeKnoraCloudStatus,
   putModelCredentials,
   deleteModelCredentialField,
+  listGitHubCopilotModels,
+  type GitHubCopilotModel,
   type ModelCredentialField,
   type ModelSpecOverride,
 } from '@/api/model'
@@ -716,6 +746,9 @@ const PROTOCOL_OPTIONS = [
 
 /** Field reference for parameters.spec.compat, per protocol and model type. */
 const COMPAT_DOC_URL = docsUrl('modelsCompat')
+
+/** Provider id for the GitHub Copilot CLI subscription integration. */
+const GITHUB_COPILOT_PROVIDER = 'github-copilot'
 
 /** Legacy thinking_control values still honoured by catalog.Resolve. */
 const LEGACY_THINKING_CONTROL_VALUES = ['none', 'enable_thinking', 'thinking_type', 'chat_template_kwargs'] as const
@@ -898,6 +931,35 @@ const applyExtraFieldDefaults = () => {
   }
 }
 
+// GitHub Copilot's selectable models come from the subscription itself
+// (POST /models/providers/github-copilot/models) — never from a static list.
+const copilotModels = ref<GitHubCopilotModel[]>([])
+const copilotAccount = ref<{ login?: string; plan?: string } | null>(null)
+const copilotLoading = ref(false)
+const copilotError = ref('')
+const copilotBaseURL = ref('')
+let copilotRequestRevision = 0
+
+const isCopilotProvider = computed(() =>
+  formData.value.source === 'remote'
+  && formData.value.provider === GITHUB_COPILOT_PROVIDER
+  && activeModelType.value === 'chat',
+)
+
+const copilotCatalogEntries = computed<ModelCatalogEntry[]>(() =>
+  copilotModels.value.map(model => ({
+    id: model.id,
+    name: model.name || model.id,
+    type: 'chat',
+    api: model.api,
+    reasoning: !!model.reasoning,
+    input: Array.isArray(model.input) ? model.input : ['text'],
+    context_window: model.context_window,
+    max_output_tokens: model.max_output_tokens,
+    thinking_levels: Array.isArray(model.thinking_levels) ? model.thinking_levels : [],
+  })),
+)
+
 // 内置模型目录 → 模型名下拉候选（可自由输入）
 interface CatalogModelOption {
   value: string
@@ -910,6 +972,7 @@ interface CatalogModelOption {
 }
 
 const catalogEntries = computed<ModelCatalogEntry[]>(() => {
+  if (isCopilotProvider.value) return copilotCatalogEntries.value
   const entries = selectedProvider.value?.models || []
   // Managed aliases are already used by the cloud setup page. They have no
   // published limits, so the backend catalog is empty, but they can still be
@@ -1030,13 +1093,60 @@ const applyCatalogEntry = (entry: ModelCatalogEntry) => {
   }
 }
 
+/**
+ * Apply the capabilities the Copilot subscription reported for one model.
+ *
+ * The dynamic list is the only source of these facts: the editor stores them
+ * in the row's spec override so runtime resolution (protocol, context window,
+ * reasoning levels, image input) matches this exact seat without adding the
+ * model to the static catalog.
+ */
+const applyCopilotModel = (model: GitHubCopilotModel) => {
+  const spec: ModelSpecOverride = { ...(model.spec || {}) }
+  const compat = formData.value.spec?.compat
+  if (compat && Object.keys(compat).length > 0) spec.compat = compat
+  formData.value.spec = Object.keys(spec).length > 0 ? spec : null
+
+  const contextWindow = Number(model.context_window || model.spec?.context_window || 0)
+  if (contextWindow > 0) {
+    formData.value.contextWindow = contextWindow
+    catalogFilled.value.contextWindow = contextWindow
+  } else {
+    formData.value.contextWindow = undefined
+    delete catalogFilled.value.contextWindow
+  }
+  const maxOutputTokens = Number(model.max_output_tokens || model.spec?.max_output_tokens || 0)
+  if (maxOutputTokens > 0) {
+    formData.value.maxOutputTokens = maxOutputTokens
+    catalogFilled.value.maxOutputTokens = maxOutputTokens
+  } else {
+    formData.value.maxOutputTokens = undefined
+    delete catalogFilled.value.maxOutputTokens
+  }
+  const input = model.input || model.spec?.input || []
+  const supportsVision = Array.isArray(input) && input.includes('image')
+  formData.value.supportsVision = supportsVision
+  if (supportsVision) catalogFilled.value.supportsVision = true
+  else delete catalogFilled.value.supportsVision
+
+  // Copilot models that only expose /responses need the protocol override;
+  // /chat/completions remains the explicit default for the rest.
+  setExtraConfig('api', model.api || model.spec?.api || '')
+}
+
 const handleCatalogModelCreate = (value: string | number | boolean | bigint) => {
+  if (isCopilotProvider.value) return
   formData.value.modelName = String(value ?? '').trim()
 }
 
 const handleCatalogModelChange = (value: unknown) => {
   const name = typeof value === 'string' ? value.trim() : ''
   if (!name) return
+  if (isCopilotProvider.value) {
+    const model = copilotModels.value.find(entry => entry.id === name)
+    if (model) applyCopilotModel(model)
+    return
+  }
   const entry = findCatalogEntry(name)
   if (entry) applyCatalogEntry(entry)
 }
@@ -1684,6 +1794,17 @@ const resetModelSelectionForVendor = () => {
     formData.value.supportsVision = false
   }
   if (activeModelType.value === 'embedding') dropEmbeddingInputOverride()
+  // Drop capability overrides that came from a previous dynamic vendor
+  // (GitHub Copilot), keeping operator-authored compat untouched.
+  if (formData.value.spec) {
+    const spec: ModelSpecOverride = { ...formData.value.spec }
+    delete spec.reasoning
+    delete spec.input
+    delete spec.context_window
+    delete spec.max_output_tokens
+    delete spec.thinking_levels
+    formData.value.spec = Object.keys(spec).length > 0 ? spec : null
+  }
   catalogFilled.value = {}
   modelChecked.value = false
   modelAvailable.value = false
@@ -1715,6 +1836,119 @@ const handleProviderChange = (value: string) => {
   formData.value.appSecret = ''
   applyExtraFieldDefaults()
 }
+
+const copyErrorMessage = (error: any): string => {
+  const candidate = error?.response?.data?.error?.message
+    ?? error?.response?.data?.message
+    ?? error?.error?.message
+    ?? error?.message
+    ?? (typeof error === 'string' ? error : '')
+  return typeof candidate === 'string' ? candidate.trim() : ''
+}
+
+const loadCopilotModels = async (options: { notify?: boolean } = {}) => {
+  if (!isCopilotProvider.value) return
+  const revision = ++copilotRequestRevision
+  copilotLoading.value = true
+  copilotError.value = ''
+  try {
+    const host = (formData.value.extraConfig?.github_host || '').trim()
+    const result = await listGitHubCopilotModels({
+      host,
+      model_id: isEdit.value ? props.modelData?.id : undefined,
+      // In edit mode the stored credential lives on the row (resolved from
+      // model_id server-side) and is never echoed back into this form.
+      api_key: isEdit.value ? undefined : (formData.value.apiKey || '').trim(),
+    })
+    if (revision !== copilotRequestRevision || !isCopilotProvider.value) return
+    copilotModels.value = Array.isArray(result.models) ? result.models : []
+    copilotAccount.value = result.account || null
+    const nextBaseURL = (result.base_url || '').trim()
+    if (nextBaseURL) {
+      const current = (formData.value.baseUrl || '').trim()
+      const providerDefault = (selectedProvider.value?.defaultUrls?.[activeModelType.value]
+        ?? selectedProvider.value?.defaultUrls?.chat
+        ?? 'https://api.githubcopilot.com').replace(/\/+$/, '')
+      const previous = copilotBaseURL.value
+      if (!current || current === previous || current === providerDefault) {
+        formData.value.baseUrl = nextBaseURL
+      }
+      copilotBaseURL.value = nextBaseURL
+    }
+    if (options.notify) {
+      MessagePlugin.success(t('model.editor.copilot.refreshed', { count: copilotModels.value.length }))
+    }
+  } catch (error: any) {
+    if (revision !== copilotRequestRevision || !isCopilotProvider.value) return
+    copilotModels.value = []
+    copilotAccount.value = null
+    copilotError.value = copyErrorMessage(error) || t('model.editor.copilot.loadFailed')
+    if (options.notify) {
+      MessagePlugin.error(copilotError.value)
+    }
+  } finally {
+    if (revision === copilotRequestRevision) copilotLoading.value = false
+  }
+}
+
+const refreshCopilotModels = () => {
+  void loadCopilotModels({ notify: true })
+}
+
+const handleCopilotCredentialBlur = () => {
+  if (!isCopilotProvider.value || isEdit.value || hydratingForm.value) return
+  if (!(formData.value.apiKey || '').trim() || copilotLoading.value) return
+  void loadCopilotModels()
+}
+
+const handleCopilotHostBlur = () => {
+  if (!isCopilotProvider.value || hydratingForm.value) return
+  void loadCopilotModels()
+}
+
+// Changing a stored credential should refresh the subscription list along
+// with invalidating the previous connection test.
+const handleCredentialChanged = () => {
+  invalidateConnectionTest()
+  if (isCopilotProvider.value) void loadCopilotModels()
+}
+
+const handleExtraFieldBlur = (key: string) => {
+  if (key === 'github_host') handleCopilotHostBlur()
+}
+
+const resetCopilotState = () => {
+  copilotRequestRevision++
+  copilotModels.value = []
+  copilotAccount.value = null
+  copilotLoading.value = false
+  copilotError.value = ''
+  copilotBaseURL.value = ''
+}
+
+// Load the live subscription models whenever the editor opens on, or switches
+// to, the GitHub Copilot vendor. Other vendors clear the cached list.
+watch(
+  () => [
+    props.visible,
+    formData.value.provider,
+    formData.value.source,
+    activeModelType.value,
+    props.modelData?.id,
+  ] as const,
+  ([visible]) => {
+    if (!visible) {
+      resetCopilotState()
+      return
+    }
+    if (isCopilotProvider.value) {
+      void loadCopilotModels()
+    } else {
+      resetCopilotState()
+    }
+  },
+  { immediate: true, flush: 'post' },
+)
 
 // 监听来源变化，重置校验状态（已合并到下面的 watch）
 
@@ -2038,6 +2272,16 @@ const handleConfirm = async () => {
       return
     }
 
+    if (isCopilotProvider.value) {
+      const selected = formData.value.modelName.trim()
+      const existingName = isEdit.value ? (props.modelData?.modelName || '').trim() : ''
+      const available = copilotModels.value.some(model => model.id === selected)
+      if (!selected || (!available && selected !== existingName)) {
+        MessagePlugin.warning(t('model.editor.copilot.selectRequired'))
+        return
+      }
+    }
+
     // 如果是 remote 类型且非 WeKnoraCloud，必须填写 baseUrl
     if (formData.value.source === 'remote' && formData.value.provider !== 'weknoracloud') {
       if (!formData.value.baseUrl || !formData.value.baseUrl.trim()) {
@@ -2247,6 +2491,51 @@ const handleCancel = () => {
 <style lang="less" scoped>
 .provider-doc-link {
   margin-top: 6px;
+}
+
+.copilot-status {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--td-component-border);
+  border-radius: 6px;
+  background: var(--td-bg-color-secondarycontainer);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  &__meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+    font-size: var(--app-text-sm);
+    color: var(--td-text-color-secondary);
+  }
+
+  .copilot-account {
+    color: var(--td-text-color-primary);
+    font-weight: 500;
+  }
+
+  .copilot-plan {
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: var(--app-text-xs);
+    color: var(--td-brand-color);
+    background: var(--td-brand-color-light);
+  }
+
+  .form-desc {
+    margin: 0;
+  }
 }
 
 .provider-doc-link a,

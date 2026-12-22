@@ -1,24 +1,26 @@
 @suggested-ease: cubic-bezier(0.16, 1, 0.3, 1);
 
-// Shared hover for starter / follow-up suggestion chips.
+// Shared hover for starter / follow-up suggestion chips（RDKM 工业风：方角 + 红色左边线 + 硬投影）.
 .suggestion-chip-hover() {
-    border-color: color-mix(in srgb, var(--td-text-color-primary) 10%, var(--td-component-stroke));
-    background: color-mix(in srgb, var(--td-text-color-primary) 4%, var(--td-bg-color-container));
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+    border-color: var(--td-component-border);
+    border-left-color: var(--td-brand-color);
+    background: var(--td-bg-color-container);
+    box-shadow: 3px 3px 0 color-mix(in srgb, var(--rdkm-ink) 8%, transparent);
 }
 
 .suggestion-chip-active() {
-    background: color-mix(in srgb, var(--td-text-color-primary) 6%, var(--td-bg-color-container));
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    background: var(--td-bg-color-container-hover);
+    box-shadow: 1px 1px 0 color-mix(in srgb, var(--rdkm-ink) 8%, transparent);
+    transform: translate(1px, 1px);
 }
 
 .suggested-questions-container {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    padding: 12px 16px 12px;
-    max-width: 860px;
-    margin: 0 auto;
+    align-items: flex-start;
+    padding: 4px 16px 12px;
+    max-width: 960px;
+    margin: 0;
     width: 100%;
     min-height: 0;
 
@@ -35,8 +37,8 @@
 }
 
 .suggested-questions-title-row {
-    margin-bottom: 12px;
-    text-align: center;
+    margin-bottom: 10px;
+    text-align: left;
 }
 
 .suggested-questions-caption {
@@ -49,10 +51,18 @@
 }
 
 .suggested-questions-title {
-    font-size: var(--app-text-md);
-    color: var(--td-text-color-placeholder);
-    font-weight: 400;
-    letter-spacing: 0.01em;
+    font-family: var(--app-font-family-mono);
+    font-size: var(--app-text-xs);
+    color: var(--rdkm-steel);
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+
+    &::before {
+        content: '//';
+        margin-right: 6px;
+        color: var(--td-brand-color);
+    }
 }
 
 .suggested-questions-refresh {
@@ -96,8 +106,8 @@
 .suggested-questions-grid {
     display: flex;
     flex-wrap: wrap;
-    justify-content: center;
-    gap: 10px;
+    justify-content: flex-start;
+    gap: 8px;
     width: 100%;
 }
 
@@ -110,17 +120,28 @@
     max-width: 100%;
     width: auto;
     box-sizing: border-box;
-    padding: 8px 14px;
-    border-radius: var(--app-radius-lg);
+    padding: 9px 12px;
+    border-radius: var(--app-radius-xs);
     border: 1px solid var(--td-component-stroke);
+    border-left: 2px solid transparent;
     background: var(--td-bg-color-container);
     cursor: pointer;
     overflow: hidden;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-    transition: border-color var(--app-motion-base) ease, box-shadow var(--app-motion-base) ease, background var(--app-motion-base) ease;
+    box-shadow: none;
+    transition: border-color var(--app-motion-fast) ease, box-shadow var(--app-motion-fast) ease, transform var(--app-motion-fast) ease, background var(--app-motion-fast) ease;
+
+    &::before {
+        content: '';
+        width: 6px;
+        height: 6px;
+        background: var(--td-brand-color);
+        opacity: 0.85;
+        flex-shrink: 0;
+    }
 
     &:not(.sq-card-skeleton):hover {
         .suggestion-chip-hover();
+        transform: translate(-1px, -1px);
     }
 
     &:not(.sq-card-skeleton):active {

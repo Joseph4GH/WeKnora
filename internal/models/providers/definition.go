@@ -26,6 +26,9 @@ const (
 	AuthNone AuthStyle = "none"
 	// AuthSigned delegates to the vendor's Signer hook (WeKnora Cloud).
 	AuthSigned AuthStyle = "signed"
+	// AuthCopilotCLI attaches the GitHub Copilot CLI credential (or a pasted
+	// token override) and the Copilot client identity headers.
+	AuthCopilotCLI AuthStyle = "copilot-cli"
 )
 
 // ExtraField describes one vendor-specific configuration input the model
@@ -298,6 +301,8 @@ func (v *Definition) AuthFunc(protocol api.API, creds api.Credentials) api.AuthF
 			return v.Signer(creds)
 		}
 		return api.NoAuth()
+	case AuthCopilotCLI:
+		return copilotAuth(creds.APIKey)
 	default:
 		return api.BearerAuth(creds.APIKey)
 	}

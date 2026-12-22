@@ -63,7 +63,7 @@
     <div class="content-wrapper" :class="{
       'content-wrapper--wide': currentSection === 'members',
       'content-wrapper--resource-list': ['models', 'mymemory', 'platform-api-keys', 'model-catalog', 'members', 'sandbox'].includes(currentSection),
-      'content-wrapper--full': SYSTEM_ADMIN_SECTIONS.has(currentSection) || isIntegrationSection(currentSection),
+      'content-wrapper--full': SYSTEM_ADMIN_SECTIONS.has(currentSection) || isIntegrationSection(currentSection) || currentSection === 'atlassian',
     }">
       <!-- 角色不允许访问当前 section（deep-link 进来 / 跨空间切换后角色降级）—— 优先于具体 section 渲染。
            正常导航走 navItems filter 不会到这里，但 watch(navItems) 的 fallback 会在角色降级
@@ -136,6 +136,11 @@
 
         <div v-if="currentSection === 'credentialvault'" class="section">
           <CredentialVaultSettings />
+        </div>
+
+        <!-- Atlassian 集成（Confluence + Jira） -->
+        <div v-if="currentSection === 'atlassian'" class="section">
+          <AtlassianIntegrationSettings />
         </div>
 
         <!-- 向量数据库引擎 -->
@@ -250,6 +255,7 @@ import RuntimeQueues from '@/views/system/RuntimeQueues.vue'
 import PlatformAPIKeys from '@/views/system/PlatformAPIKeys.vue'
 import SystemAuditLog from '@/views/system/SystemAuditLog.vue'
 import IntegrationSettingsSection from '@/views/integrations/IntegrationSettingsSection.vue'
+import AtlassianIntegrationSettings from '@/views/integrations/AtlassianIntegrationSettings.vue'
 import {
   INTEGRATION_PREVIEW_ITEMS,
   INTEGRATION_TAB_CAPABILITY,
@@ -401,6 +407,7 @@ const navItems = computed(() => {
     { key: 'assistant', icon: 'assistant', label: t('assistantSettings.title') },
     { key: 'envvars', icon: 'key', label: envNavLabel() },
     { key: 'credentialvault', icon: 'lock-on', label: t('credentialVault.title') },
+    { key: 'atlassian', icon: 'link', label: t('integrations.atlassian.navTitle') },
     { key: 'tenant', icon: 'user-circle', label: t('settings.tenantInfo') },
     { key: 'members', icon: 'usergroup', label: t('tenantMember.title') },
     ...integrationItems,
@@ -446,6 +453,7 @@ const navGroups = computed<NavGroup[]>(() => {
       key: 'data_extensions',
       label: t('settings.navGroups.dataExtensions'),
       items: pickItems([
+        'atlassian',
         'vectorstore',
         'parser',
         'storage',

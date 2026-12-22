@@ -569,6 +569,18 @@ export default {
       providerLabel: '服务商',
       providerPlaceholder: '选择模型服务商',
       providerDocs: '查看 {provider} 的模型文档',
+      copilot: {
+      hint: '默认复用服务器上的 GitHub Copilot CLI 登录凭证；若无法读取该凭证，请在下方粘贴 Token。',
+      refresh: '刷新模型列表',
+      loading: '正在读取当前 GitHub Copilot 订阅的可用模型…',
+      loaded: '当前订阅可用 {count} 个模型',
+      empty: '当前订阅没有可用模型',
+      account: '已连接 GitHub 账号：{login}',
+      selectHint: '模型列表来自当前 GitHub Copilot 订阅，会随订阅权益变化。',
+      selectRequired: '请从当前订阅的模型列表中选择一个模型',
+      refreshed: '已刷新，当前订阅可用 {count} 个模型',
+      loadFailed: '读取 GitHub Copilot 订阅模型失败'
+      },
       validation: {
         extraFieldRequired: '请填写 {name}',
         modelNameRequired: '请输入模型名称',

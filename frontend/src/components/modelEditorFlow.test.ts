@@ -38,8 +38,10 @@ async function fixture(options: {
   providersByType?: Record<string, any[]>
   loadProviders?: (type?: string) => Promise<void>
   resolve?: (params: any) => Promise<any>
+  listCopilot?: (query: any) => Promise<any>
 } = {}) {
   const requests: any[] = []
+  const copilotRequests: any[] = []
   const saves: any[] = []
   const resolves: any[] = []
   const providers: any[] = options.providers || []
@@ -98,7 +100,15 @@ async function fixture(options: {
         } },
       }
       if (name === '@/stores/modelProviders') return { useModelProvidersStore: () => providersStore }
-      if (name === '@/api/model') return { getWeKnoraCloudStatus: async () => ({ has_models: true, needs_reinit: false }) }
+      if (name === '@/api/model') return {
+        getWeKnoraCloudStatus: async () => ({ has_models: true, needs_reinit: false }),
+        listGitHubCopilotModels: async (query: any) => {
+          copilotRequests.push(query)
+          return options.listCopilot
+            ? options.listCopilot(query)
+            : { account: null, base_url: '', host: 'github.com', models: [] }
+        },
+      }
       if (name === '@/utils/weknoraCloudModels') return require('../utils/weknoraCloudModels.ts')
       if (name === '@/utils/docsUrl') return require('../utils/docsUrl.ts')
       if (name === '@/stores/modelProvidersState') return require('../stores/modelProvidersState.ts')
@@ -133,7 +143,7 @@ async function fixture(options: {
   }
   vm.formRef = { validate: async () => true }
   await nextTick()
-  return { vm, props, requests, saves, toasts, visibility, resolves, catalogEvents, catalogRequests, close: () => app.unmount() }
+  return { vm, props, requests, copilotRequests, saves, toasts, visibility, resolves, catalogEvents, catalogRequests, close: () => app.unmount() }
 }
 test('API key label follows the selected provider authentication requirement', async () => {
   const f = await fixture ({
@@ -1296,5 +1306,90 @@ test('opening the model editor refreshes its catalog candidates', async () => {
     f.props.visible = true
     await nextTick()
     assert.equal(f.catalogEvents[0], 'refresh')
+  } finally { f.close() }
+})
+
+
+test('github copilot selects models from the live subscription and applies their capabilities', async () => {
+  const subscription = {
+    account: { login: 'octocat', plan: 'enterprise' },
+    base_url: 'https://api.enterprise.githubcopilot.com',
+    host: 'github.com',
+    models: [
+      {
+        id: 'gpt-5', name: 'GPT-5', api: 'openai-responses', input: ['text'], reasoning: false,
+        context_window: 128000, max_output_tokens: 16000, thinking_levels: [],
+        spec: {
+          input: ['text'], context_window: 128000, max_output_tokens: 16000,
+          thinking_levels: { off: null, auto: null, low: null },
+        },
+      },
+      {
+        id: 'claude-sonnet-4.5', name: 'Claude Sonnet 4.5', api: 'openai-completions', input: ['text', 'image'],
+        reasoning: true, context_window: 200000, max_output_tokens: 64000, thinking_levels: ['low', 'medium', 'high'],
+        spec: {
+          input: ['text', 'image'], context_window: 200000, max_output_tokens: 64000, reasoning: true,
+          thinking_levels: { low: 'low', medium: 'medium', high: 'high' },
+        },
+      },
+    ],
+  }
+  const f = await fixture({
+    providers: [{ value: 'github-copilot', requiresAuth: false, defaultUrls: { chat: 'https://api.githubcopilot.com' }, models: [] }],
+    listCopilot: async () => subscription,
+  })
+  try {
+    f.vm.formData.provider = 'github-copilot'
+    f.vm.formData.apiKey = 'pasted-token'
+    f.vm.handleProviderChange('github-copilot')
+    await nextTick()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    await nextTick()
+
+    assert.equal(f.copilotRequests.length, 1)
+    assert.equal(f.copilotRequests[0].host, '')
+    assert.equal(f.copilotRequests[0].api_key, 'pasted-token')
+    assert.equal(f.copilotRequests[0].model_id, undefined)
+    assert.deepEqual(Array.from(f.vm.catalogModelOptions, (m: any) => m.value), ['gpt-5', 'claude-sonnet-4.5'])
+    assert.equal(f.vm.formData.baseUrl, 'https://api.enterprise.githubcopilot.com')
+    assert.equal(f.vm.copilotAccount.login, 'octocat')
+
+    f.vm.formData.modelName = 'gpt-5'
+    f.vm.handleCatalogModelChange('gpt-5')
+    assert.equal(f.vm.formData.extraConfig.api, 'openai-responses')
+    assert.equal(f.vm.formData.contextWindow, 128000)
+    assert.equal(f.vm.formData.maxOutputTokens, 16000)
+    assert.equal(f.vm.formData.supportsVision, false)
+    assert.deepEqual(Object.entries(f.vm.formData.spec.thinking_levels), [['off', null], ['auto', null], ['low', null]])
+
+    f.vm.formData.modelName = 'claude-sonnet-4.5'
+    f.vm.handleCatalogModelChange('claude-sonnet-4.5')
+    assert.equal(f.vm.formData.extraConfig.api, 'openai-completions')
+    assert.equal(f.vm.formData.contextWindow, 200000)
+    assert.equal(f.vm.formData.maxOutputTokens, 64000)
+    assert.equal(f.vm.formData.supportsVision, true)
+    assert.deepEqual(Object.entries(f.vm.formData.spec.thinking_levels), [['low', 'low'], ['medium', 'medium'], ['high', 'high']])
+
+    f.vm.formData.modelName = 'made-up-model'
+    await f.vm.handleConfirm()
+    assert.equal(f.saves.length, 0, 'a model outside the live subscription must not be saved')
+    assert.ok(f.toasts.includes('model.editor.copilot.selectRequired'))
+  } finally { f.close() }
+})
+
+test('github copilot refreshes with the stored row credential in edit mode', async () => {
+  const f = await fixture({ edit: true, listCopilot: async () => ({
+    account: { login: 'octocat', plan: 'business' },
+    base_url: 'https://api.enterprise.githubcopilot.com',
+    host: 'github.com',
+    models: [],
+  }) })
+  try {
+    f.vm.formData.provider = 'github-copilot'
+    await f.vm.handleProviderChange('github-copilot')
+    await nextTick()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    assert.equal(f.copilotRequests[0].model_id, 'saved-model')
+    assert.equal(f.copilotRequests[0].api_key, undefined)
   } finally { f.close() }
 })
