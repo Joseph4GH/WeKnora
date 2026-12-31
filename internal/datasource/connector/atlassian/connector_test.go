@@ -202,6 +202,94 @@ func TestParseConfigRequiresCredentials(t *testing.T) {
 	}
 }
 
+func TestParseConfigReadsSettingsOverridesAndTokenFallbacks(t *testing.T) {
+	cfg, err := parseConfig(&types.DataSourceConfig{
+		Type: types.ConnectorTypeAtlassian,
+		Credentials: map[string]interface{}{
+			"base_url": "https://credentials.atlassian.net",
+			"email":    "credentials@example.com",
+			"pat":      "personal-token",
+		},
+		Settings: map[string]interface{}{
+			"base_url": "https://honeywell.atlassian.net/wiki/",
+			"email":    "settings@example.com",
+		},
+	})
+	if err != nil {
+		t.Fatalf("parseConfig: %v", err)
+	}
+	if cfg.baseURL != "https://honeywell.atlassian.net" {
+		t.Errorf("baseURL = %q", cfg.baseURL)
+	}
+	if cfg.pat != "personal-token" {
+		t.Errorf("pat = %q", cfg.pat)
+	}
+	if cfg.email != "settings@example.com" || !cfg.hasEmail() {
+		t.Errorf("email = %q, hasEmail = %v", cfg.email, cfg.hasEmail())
+	}
+
+	for _, key := range []string{"api_token", "token"} {
+		fallback, err := parseConfig(&types.DataSourceConfig{
+			Credentials: map[string]interface{}{
+				"base_url": "https://team.atlassian.net",
+				key:        "fallback-token",
+			},
+		})
+		if err != nil {
+			t.Fatalf("parseConfig fallback %s: %v", key, err)
+		}
+		if fallback.pat != "fallback-token" {
+			t.Errorf("fallback %s pat = %q", key, fallback.pat)
+		}
+	}
+}
+
+func TestListResourcesKeepsJiraWhenConfluenceFails(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/wiki/rest/api/space":
+			http.Error(w, "forbidden", http.StatusForbidden)
+		case "/rest/api/3/project/search":
+			writeJSON(w, map[string]any{
+				"values": []map[string]any{{
+					"id": "10000", "key": "EWAS", "name": "EWaS", "projectTypeKey": "software",
+				}},
+				"isLast": true, "total": 1,
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	connector := NewConnector()
+	cfg := &types.DataSourceConfig{
+		Type: types.ConnectorTypeAtlassian,
+		Credentials: map[string]interface{}{
+			"pat":      "test-pat",
+			"base_url": server.URL,
+		},
+		Settings: map[string]interface{}{"base_url": server.URL},
+	}
+	root, err := connector.ListResources(context.Background(), cfg, "")
+	if err != nil {
+		t.Fatalf("ListResources root: %v", err)
+	}
+	if len(root) != 1 || root[0].ExternalID != "jira:project:EWAS" || root[0].Type != "jira_project" {
+		t.Fatalf("unexpected root resources: %+v", root)
+	}
+
+	children, err := connector.ListResources(context.Background(), cfg, "jira:project:EWAS")
+	if err != nil {
+		t.Fatalf("ListResources project children: %v", err)
+	}
+	if len(children) != 2 ||
+		children[0].ExternalID != "jira:project:EWAS:requirements" ||
+		children[1].ExternalID != "jira:project:EWAS:defects" {
+		t.Fatalf("unexpected project children: %+v", children)
+	}
+}
+
 func TestResourceIDRoundTrip(t *testing.T) {
 	valid := []struct {
 		id   string

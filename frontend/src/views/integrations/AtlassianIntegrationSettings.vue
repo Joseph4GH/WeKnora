@@ -67,6 +67,16 @@
             {{ t('integrations.atlassian.noKb') }}
           </p>
         </div>
+
+        <div class="form-item">
+          <label class="form-label" for="atlassian-sync-schedule">{{ t('datasource.syncScheduleLabel') }}</label>
+          <t-select
+            id="atlassian-sync-schedule"
+            v-model="syncSchedule"
+            :options="scheduleOptions"
+            :disabled="saving || testing"
+          />
+        </div>
       </div>
 
       <div class="action-row">
@@ -314,6 +324,18 @@ const loadingKbs = ref(false)
 const siteUrl = ref(DEFAULT_SITE_URL)
 const pat = ref('')
 const email = ref('')
+const syncSchedule = ref(DEFAULT_SYNC_SCHEDULE)
+
+// Reuse the same schedule presets and datasource i18n keys as the generic
+// data source editor so the Atlassian panel persists the standard
+// sync_schedule field with identical values.
+const scheduleOptions = computed(() => [
+  { label: t('datasource.schedule30min'), value: '0 */30 * * * *' },
+  { label: t('datasource.schedule1h'), value: '0 0 * * * *' },
+  { label: t('datasource.schedule6h'), value: '0 0 */6 * * *' },
+  { label: t('datasource.schedule12h'), value: '0 0 */12 * * *' },
+  { label: t('datasource.schedule24h'), value: '0 0 2 * * *' },
+])
 
 const testing = ref(false)
 const testResult = ref<'' | 'success' | 'error'>('')
@@ -525,6 +547,7 @@ async function handleKbChange() {
   siteUrl.value = DEFAULT_SITE_URL
   pat.value = ''
   email.value = ''
+  syncSchedule.value = DEFAULT_SYNC_SCHEDULE
   resetResources()
 
   const kbId = selectedKbId.value
@@ -541,6 +564,9 @@ async function handleKbChange() {
     siteUrl.value = savedSite
     savedSiteUrl.value = savedSite
     email.value = typeof settings.email === 'string' ? settings.email : ''
+    syncSchedule.value = typeof ds.sync_schedule === 'string' && ds.sync_schedule
+      ? ds.sync_schedule
+      : DEFAULT_SYNC_SCHEDULE
     selectedIds.value = Array.isArray(ds.config?.resource_ids) ? [...ds.config!.resource_ids] : []
     if (selectedIds.value.length > 0) {
       await loadResources()
@@ -618,7 +644,7 @@ async function createDraftDataSource(): Promise<DataSource> {
       settings: { base_url: site, email: email.value.trim() },
       resource_ids: [],
     },
-    sync_schedule: DEFAULT_SYNC_SCHEDULE,
+    sync_schedule: syncSchedule.value || DEFAULT_SYNC_SCHEDULE,
     sync_mode: 'incremental',
     conflict_strategy: 'overwrite',
     sync_deletions: false,
@@ -666,7 +692,7 @@ async function saveConnection() {
         resource_ids: [...selectedIds.value],
         settings: { base_url: site, email: email.value.trim() },
       },
-      sync_schedule: ds.sync_schedule || DEFAULT_SYNC_SCHEDULE,
+      sync_schedule: syncSchedule.value || ds.sync_schedule || DEFAULT_SYNC_SCHEDULE,
       sync_mode: ds.sync_mode || 'incremental',
       conflict_strategy: ds.conflict_strategy || 'overwrite',
       status,
@@ -770,7 +796,7 @@ async function saveResources(triggerSyncAfter: boolean) {
         resource_ids: [...selectedIds.value],
         settings: { base_url: site, email: email.value.trim() },
       },
-      sync_schedule: ds.sync_schedule || DEFAULT_SYNC_SCHEDULE,
+      sync_schedule: syncSchedule.value || ds.sync_schedule || DEFAULT_SYNC_SCHEDULE,
       sync_mode: ds.sync_mode || 'incremental',
       conflict_strategy: ds.conflict_strategy || 'overwrite',
       status: 'active',
