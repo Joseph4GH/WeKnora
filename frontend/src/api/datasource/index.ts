@@ -137,9 +137,20 @@ export function validateCredentials(type: string, credentials: Record<string, an
 // listResources lists selectable resources for a data source. Pass parentId to
 // lazily load the direct children of a resource (e.g. expanding a Feishu wiki
 // space/node), which avoids traversing the whole tree up front.
-export function listResources(id: string, parentId?: string) {
-  const query = parentId ? `?parent_id=${encodeURIComponent(parentId)}` : ''
-  return get(`/api/v1/datasource/${id}/resources${query}`, { timeout: 120000 })
+// Request-scoped settings (Atlassian product selection / Jira JQL) are sent as
+// query parameters so resource loading does not require a validating write.
+export interface ResourceSettings {
+  products?: string[]
+  jql?: string
+}
+
+export function listResources(id: string, parentId?: string, settings?: ResourceSettings) {
+  const query: string[] = []
+  if (parentId) query.push(`parent_id=${encodeURIComponent(parentId)}`)
+  if (settings?.products?.length) query.push(`products=${encodeURIComponent(settings.products.join(','))}`)
+  if (settings?.jql) query.push(`jql=${encodeURIComponent(settings.jql)}`)
+  const suffix = query.length ? `?${query.join('&')}` : ''
+  return get(`/api/v1/datasource/${id}/resources${suffix}`, { timeout: 120000 })
 }
 
 // Only connectors with cursor support opt into the paginated response.

@@ -519,9 +519,35 @@ func (s *DataSourceService) ListAvailableResourcesPage(
 func (s *DataSourceService) ListAvailableResources(
 	ctx context.Context, dsID string, parentID string,
 ) ([]types.Resource, error) {
+	return s.listAvailableResources(ctx, dsID, parentID, nil)
+}
+
+// ListAvailableResourcesWithSettings lists resources with request-scoped setting
+// overrides. The overrides are applied to a copy of the stored config and are
+// not persisted, so loading resources never requires a validating write.
+func (s *DataSourceService) ListAvailableResourcesWithSettings(
+	ctx context.Context, dsID, parentID string, settings map[string]interface{},
+) ([]types.Resource, error) {
+	return s.listAvailableResources(ctx, dsID, parentID, settings)
+}
+
+func (s *DataSourceService) listAvailableResources(
+	ctx context.Context, dsID, parentID string, settings map[string]interface{},
+) ([]types.Resource, error) {
 	connector, config, err := s.resourceConnector(ctx, dsID)
 	if err != nil {
 		return nil, err
+	}
+	if len(settings) > 0 && config != nil {
+		merged := *config
+		merged.Settings = make(map[string]interface{}, len(config.Settings)+len(settings))
+		for key, value := range config.Settings {
+			merged.Settings[key] = value
+		}
+		for key, value := range settings {
+			merged.Settings[key] = value
+		}
+		config = &merged
 	}
 	// List resources
 	resources, err := connector.ListResources(ctx, config, parentID)

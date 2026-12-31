@@ -260,7 +260,16 @@ func TestDataSource_GetSyncLogs_NegativeLimitRejected(t *testing.T) {
 
 type resourcePageService struct {
 	stubDataSourceService
-	list func(parent, cursor string, size int) ([]types.Resource, string, error)
+	list         func(parent, cursor string, size int) ([]types.Resource, string, error)
+	lastSettings map[string]interface{}
+}
+
+func (s *resourcePageService) ListAvailableResourcesWithSettings(
+	_ context.Context, _, parent string, settings map[string]interface{},
+) ([]types.Resource, error) {
+	s.lastSettings = settings
+	items, _, err := s.list(parent, "", 0)
+	return items, err
 }
 
 func (s *resourcePageService) ListAvailableResources(
@@ -333,4 +342,38 @@ func TestDataSourceResourcePages(t *testing.T) {
 		}
 	}
 	require.Equal(t, 4, calls)
+}
+
+func TestDataSourceResourceSettingOverrides(t *testing.T) {
+	service := &resourcePageService{}
+	service.getDataSource = func(_ context.Context, id string) (*types.DataSource, error) {
+		return &types.DataSource{ID: id, KnowledgeBaseID: "kb1", Type: types.ConnectorTypeAtlassian}, nil
+	}
+	service.list = func(_ string, _ string, _ int) ([]types.Resource, string, error) {
+		return []types.Resource{}, "", nil
+	}
+	kb := &stubKBServiceForDS{getByID: func(_ context.Context, id string) (*types.KnowledgeBase, error) {
+		return &types.KnowledgeBase{ID: id, TenantID: 1}, nil
+	}}
+	h := NewDataSourceHandler(service, kb)
+	r := newDataSourceTestRouter(h)
+	r.GET("/datasource/:id/resources", h.ListAvailableResources)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet,
+		"/datasource/ds1/resources?products=jira&jql=project+%3D+EWAS", nil)
+	r.ServeHTTP(w, withDSCtx(req, 1))
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, map[string]interface{}{
+		"products": []string{"jira"},
+		"jql":      "project = EWAS",
+	}, service.lastSettings)
+
+	// Without overrides the standard path is used and no settings are applied.
+	service.lastSettings = nil
+	w = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/datasource/ds1/resources", nil)
+	r.ServeHTTP(w, withDSCtx(req, 1))
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Nil(t, service.lastSettings)
 }

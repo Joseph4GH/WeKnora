@@ -32,7 +32,7 @@ async function fixture(options: {
   resources?: any[]
   children?: Record<string, any[]>
 } = {}) {
-  const calls: Array<{ method: string; args: any[] }> = []
+  const calls: Array<{ method: string; args: any[]; settings?: any }> = []
   const errors: string[] = []
   const warnings: string[] = []
   const store = new Map<string, any>()
@@ -66,8 +66,8 @@ async function fixture(options: {
     async validateConnection(id: string, type: string) {
       calls.push({ method: 'validateConnection', args: [id, type] })
     },
-    async listResources(id: string, parentId?: string) {
-      calls.push({ method: 'listResources', args: [id, parentId] })
+    async listResources(id: string, parentId?: string, settings?: any) {
+      calls.push({ method: 'listResources', args: [id, parentId], settings: clone(settings) })
       return { data: clone(parentId ? (children[parentId] || []) : resources) }
     },
     async triggerSync(id: string) {
@@ -163,6 +163,7 @@ test('saves Atlassian connection parameters and periodic sync schedule with stan
     assert.deepEqual(create[0].args[0].config.settings, {
       base_url: 'https://honeywell.atlassian.net',
       email: 'joseph@example.com',
+      products: ['confluence', 'jira'],
     })
     assert.equal(create[0].args[0].sync_schedule, '0 0 2 * * *')
     assert.equal(create[0].args[0].sync_mode, 'incremental')
@@ -175,6 +176,7 @@ test('saves Atlassian connection parameters and periodic sync schedule with stan
     assert.deepEqual(update[0].args[1].config.settings, {
       base_url: 'https://honeywell.atlassian.net',
       email: 'joseph@example.com',
+      products: ['confluence', 'jira'],
     })
     assert.equal(update[0].args[1].sync_schedule, '0 0 2 * * *')
     assert.equal(update[0].args[1].status, 'paused')
@@ -234,6 +236,7 @@ test('loads saved Atlassian parameters and persists a changed periodic sync sche
     assert.deepEqual(last.args[1].config.settings, {
       base_url: 'https://honeywell.atlassian.net',
       email: 'joseph@example.com',
+      products: ['confluence', 'jira'],
     })
     assert.equal(f.callsOf('putDataSourceCredentials').length, 0)
   } finally {
@@ -304,7 +307,119 @@ test('manually loads resources for a saved connection and saves the picked resou
     assert.deepEqual(last.args[1].config.settings, {
       base_url: 'https://honeywell.atlassian.net',
       email: 'joseph@example.com',
+      products: ['confluence', 'jira'],
     })
+  } finally {
+    f.close()
+  }
+})
+
+test('product checkboxes keep at least one product and expose JQL only for Jira-only', async () => {
+  const f = await fixture()
+  try {
+    const { vm } = f
+    assert.deepEqual(Array.from(vm.selectedProducts), ['confluence', 'jira'])
+    assert.equal(vm.jiraOnly, false)
+
+    vm.toggleProduct('confluence', false)
+    assert.deepEqual(Array.from(vm.selectedProducts), ['jira'])
+    assert.equal(vm.jiraOnly, true)
+
+    // Unchecking the last product is rejected so an integration always has scope.
+    vm.toggleProduct('jira', false)
+    assert.deepEqual(Array.from(vm.selectedProducts), ['jira'])
+    assert.ok(f.warnings.includes('integrations.atlassian.productRequired'))
+    assert.equal(vm.jiraOnly, true)
+
+    vm.toggleProduct('confluence', true)
+    assert.deepEqual(Array.from(vm.selectedProducts), ['jira', 'confluence'])
+    assert.equal(vm.jiraOnly, false)
+    assert.equal(vm.effectiveJql(), '')
+  } finally {
+    f.close()
+  }
+})
+
+test('Jira-only connection test and resource load carry products and JQL', async () => {
+  const f = await fixture()
+  try {
+    const { vm } = f
+    vm.pat = 'test-pat'
+    vm.email = 'joseph@example.com'
+    vm.toggleProduct('confluence', false)
+    vm.jql = 'project = EWAS AND status != Done'
+
+    await vm.testConnection()
+    const validate = f.callsOf('validateCredentials')
+    assert.equal(validate.length, 1)
+    assert.equal(validate[0].args[0], 'atlassian')
+    assert.deepEqual(validate[0].args[1].products, ['jira'])
+    assert.equal(validate[0].args[1].jql, 'project = EWAS AND status != Done')
+    assert.equal(vm.testResult, 'success')
+
+    await vm.loadResources()
+    const create = f.callsOf('createDataSource')
+    assert.equal(create.length, 1)
+    assert.deepEqual(create[0].args[0].config.settings.products, ['jira'])
+    assert.equal(create[0].args[0].config.settings.jql, 'project = EWAS AND status != Done')
+
+    const load = f.callsOf('listResources')
+    assert.equal(load.length, 1)
+    assert.deepEqual(load[0].settings, {
+      products: ['jira'],
+      jql: 'project = EWAS AND status != Done',
+    })
+  } finally {
+    f.close()
+  }
+})
+
+test('loads saved Jira-only settings and drops JQL when Confluence is re-enabled', async () => {
+  const dataSource = {
+    id: 'ds-atl',
+    name: 'Atlassian (Confluence + Jira)',
+    type: 'atlassian',
+    status: 'active',
+    knowledge_base_id: 'kb-ewas',
+    config: {
+      type: 'atlassian',
+      resource_ids: ['jira:project:EWAS:requirements'],
+      settings: {
+        base_url: 'https://honeywell.atlassian.net',
+        email: 'joseph@example.com',
+        products: ['jira'],
+        jql: 'project = EWAS',
+      },
+    },
+    sync_schedule: '0 0 */6 * * *',
+    sync_mode: 'incremental',
+    conflict_strategy: 'overwrite',
+    sync_deletions: false,
+  }
+  const f = await fixture({
+    dataSources: [dataSource],
+    resources: [jiraProjectResource],
+    children: jiraChildren,
+  })
+  try {
+    const { vm } = f
+    assert.deepEqual(Array.from(vm.selectedProducts), ['jira'])
+    assert.equal(vm.jiraOnly, true)
+    assert.equal(vm.jql, 'project = EWAS')
+    assert.deepEqual(f.callsOf('listResources')[0].settings, {
+      products: ['jira'],
+      jql: 'project = EWAS',
+    })
+
+    vm.toggleProduct('confluence', true)
+    assert.equal(vm.jiraOnly, false)
+    assert.equal(vm.effectiveJql(), '')
+    await vm.saveConnection()
+
+    const updates = f.callsOf('updateDataSource')
+    const last = updates[updates.length - 1]
+    assert.deepEqual(last.args[1].config.settings.products, ['jira', 'confluence'])
+    assert.equal('jql' in last.args[1].config.settings, false)
   } finally {
     f.close()
   }

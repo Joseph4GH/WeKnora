@@ -509,3 +509,255 @@ func (h *recordingHandler) Checkpoint(_ context.Context, _ *types.SyncCursor) er
 	h.checkpoints++
 	return nil
 }
+
+func TestParseConfigProductSelection(t *testing.T) {
+	credentials := func() map[string]interface{} {
+		return map[string]interface{}{"pat": "test-pat", "base_url": "https://team.atlassian.net"}
+	}
+	cfg, err := parseConfig(&types.DataSourceConfig{Credentials: credentials()})
+	if err != nil {
+		t.Fatalf("default product selection: %v", err)
+	}
+	if !cfg.confluenceEnabled() || !cfg.jiraEnabled() {
+		t.Fatalf("missing products should keep Confluence + Jira enabled: %v", cfg.products)
+	}
+
+	jiraOnly, err := parseConfig(&types.DataSourceConfig{
+		Credentials: credentials(),
+		Settings:    map[string]interface{}{"products": []string{"jira"}},
+	})
+	if err != nil {
+		t.Fatalf("jira-only selection: %v", err)
+	}
+	if jiraOnly.confluenceEnabled() || !jiraOnly.jiraEnabled() {
+		t.Fatalf("unexpected jira-only products: %v", jiraOnly.products)
+	}
+
+	confluenceOnly, err := parseConfig(&types.DataSourceConfig{
+		Credentials: credentials(),
+		Settings:    map[string]interface{}{"products": []interface{}{"confluence"}},
+	})
+	if err != nil {
+		t.Fatalf("confluence-only selection: %v", err)
+	}
+	if !confluenceOnly.confluenceEnabled() || confluenceOnly.jiraEnabled() {
+		t.Fatalf("unexpected confluence-only products: %v", confluenceOnly.products)
+	}
+
+	if _, err := parseConfig(&types.DataSourceConfig{
+		Credentials: credentials(),
+		Settings:    map[string]interface{}{"products": []string{}},
+	}); !errors.Is(err, datasource.ErrInvalidConfig) {
+		t.Fatalf("empty products error = %v", err)
+	}
+}
+
+func TestProductIPPoliciesAreIndependent(t *testing.T) {
+	var mu sync.Mutex
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+		switch r.URL.Path {
+		case "/wiki/rest/api/space":
+			http.Error(w, "IP address is not listed in the IP allowlist", http.StatusForbidden)
+		case "/rest/api/3/myself":
+			writeJSON(w, map[string]any{"accountId": "u1"})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	connector := NewConnector()
+	configFor := func(products ...string) *types.DataSourceConfig {
+		return &types.DataSourceConfig{
+			Type:        types.ConnectorTypeAtlassian,
+			Credentials: map[string]interface{}{"pat": "test-pat", "base_url": server.URL},
+			Settings: map[string]interface{}{
+				"base_url": server.URL,
+				"products": products,
+			},
+		}
+	}
+	resetPaths := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		seen := append([]string(nil), paths...)
+		paths = nil
+		return seen
+	}
+
+	if err := connector.ValidateCredentials(context.Background(), configFor("jira")); err != nil {
+		t.Fatalf("jira-only validation must not depend on the Confluence allowlist: %v", err)
+	}
+	seen := resetPaths()
+	if !strings.Contains(strings.Join(seen, ","), "/rest/api/3/myself") ||
+		strings.Contains(strings.Join(seen, ","), "/wiki/rest/api/space") {
+		t.Fatalf("jira-only validation called unexpected paths: %v", seen)
+	}
+
+	err := connector.ValidateCredentials(context.Background(), configFor("confluence"))
+	if err == nil || !strings.Contains(err.Error(), "confluence connection failed") ||
+		strings.Contains(err.Error(), "jira connection failed") {
+		t.Fatalf("confluence-only validation error = %v", err)
+	}
+	seen = resetPaths()
+	if strings.Contains(strings.Join(seen, ","), "/rest/api/3/myself") {
+		t.Fatalf("confluence-only validation must not call Jira: %v", seen)
+	}
+
+	// Both checks still run independently; Confluence's IP policy failure does
+	// not short-circuit the Jira check.
+	err = connector.ValidateCredentials(context.Background(), configFor("confluence", "jira"))
+	if err == nil || !strings.Contains(err.Error(), "confluence connection failed") ||
+		strings.Contains(err.Error(), "jira connection failed") {
+		t.Fatalf("both-products validation error = %v", err)
+	}
+	seen = resetPaths()
+	joined := strings.Join(seen, ",")
+	if !strings.Contains(joined, "/wiki/rest/api/space") || !strings.Contains(joined, "/rest/api/3/myself") {
+		t.Fatalf("both products must be checked independently: %v", seen)
+	}
+}
+
+func TestListResourcesHonorsProductSelectionAndJQL(t *testing.T) {
+	var mu sync.Mutex
+	var paths, jqls []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+		switch r.URL.Path {
+		case "/wiki/rest/api/space":
+			writeJSON(w, map[string]any{"results": []map[string]any{{
+				"id": "10", "key": "ENG", "name": "Engineering",
+			}}})
+		case "/rest/api/3/project/search":
+			writeJSON(w, map[string]any{"values": []map[string]any{
+				{"id": "1", "key": "PROJ", "name": "Project One"},
+				{"id": "2", "key": "OTHER", "name": "Other Project"},
+			}, "isLast": true, "total": 2})
+		case "/rest/api/3/search/jql":
+			jql := r.URL.Query().Get("jql")
+			mu.Lock()
+			jqls = append(jqls, jql)
+			mu.Unlock()
+			writeJSON(w, map[string]any{
+				"issues": []map[string]any{jiraIssueFixture("PROJ-1", "Scoped issue", "Story", "Open", "Low")},
+				"isLast": true,
+			})
+		case "/wiki/rest/api/content":
+			writeJSON(w, map[string]any{"results": []map[string]any{}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	connector := NewConnector()
+	configFor := func(products []string, jql string) *types.DataSourceConfig {
+		settings := map[string]interface{}{"base_url": server.URL, "products": products}
+		if jql != "" {
+			settings["jql"] = jql
+		}
+		return &types.DataSourceConfig{
+			Type:        types.ConnectorTypeAtlassian,
+			Credentials: map[string]interface{}{"pat": "test-pat", "base_url": server.URL},
+			Settings:    settings,
+		}
+	}
+
+	// Jira-only with a JQL scope: only matching projects are listed, no
+	// Confluence request is made, and the scope is sent to the Jira search API.
+	root, err := connector.ListResources(context.Background(), configFor([]string{"jira"}, "project = PROJ"), "")
+	if err != nil {
+		t.Fatalf("jira-only ListResources: %v", err)
+	}
+	if len(root) != 1 || root[0].ExternalID != "jira:project:PROJ" {
+		t.Fatalf("JQL-scoped root resources = %+v", root)
+	}
+	mu.Lock()
+	seen := append([]string(nil), paths...)
+	seenJQL := append([]string(nil), jqls...)
+	paths, jqls = nil, nil
+	mu.Unlock()
+	if strings.Contains(strings.Join(seen, ","), "/wiki/") {
+		t.Fatalf("jira-only listing called Confluence: %v", seen)
+	}
+	if len(seenJQL) != 1 || !strings.Contains(seenJQL[0], "project = PROJ") {
+		t.Fatalf("JQL scope not applied to Jira search: %v", seenJQL)
+	}
+
+	// Confluence-only: Jira listing and Jira child expansion stay untouched.
+	cfg := configFor([]string{"confluence"}, "")
+	root, err = connector.ListResources(context.Background(), cfg, "")
+	if err != nil {
+		t.Fatalf("confluence-only ListResources: %v", err)
+	}
+	if len(root) != 1 || root[0].ExternalID != "confluence:space:ENG" {
+		t.Fatalf("confluence-only root resources = %+v", root)
+	}
+	children, err := connector.ListResources(context.Background(), cfg, "jira:project:PROJ")
+	if err != nil || len(children) != 0 {
+		t.Fatalf("disabled Jira children = %+v, err = %v", children, err)
+	}
+	mu.Lock()
+	seen = append([]string(nil), paths...)
+	mu.Unlock()
+	for _, path := range seen {
+		if strings.HasPrefix(path, "/rest/api/3/") {
+			t.Fatalf("confluence-only listing called Jira: %v", seen)
+		}
+	}
+
+	// No JQL keeps the full Jira project list.
+	root, err = connector.ListResources(context.Background(), configFor([]string{"jira"}, ""), "")
+	if err != nil {
+		t.Fatalf("unscoped jira ListResources: %v", err)
+	}
+	if len(root) != 2 {
+		t.Fatalf("unscoped root resources = %+v", root)
+	}
+}
+
+func TestJiraSearchJQLCombinesScope(t *testing.T) {
+	got := jiraSearchJQL("PROJ", resourceJiraRequirements, "status != Done ORDER BY updated DESC")
+	want := `project = "PROJ" AND issuetype in (Epic, Story) AND (status != Done) ORDER BY updated ASC`
+	if got != want {
+		t.Fatalf("jiraSearchJQL = %q, want %q", got, want)
+	}
+	if got := jiraSearchJQL("PROJ", resourceJiraDefects, ""); got != jqlForProject("PROJ", resourceJiraDefects) {
+		t.Fatalf("empty scope must keep the default project JQL: %q", got)
+	}
+}
+
+func TestFetchAllSkipsUnselectedProduct(t *testing.T) {
+	connector, cfg, _, cleanup := newTestConnector(t)
+	defer cleanup()
+	selected := &types.DataSourceConfig{
+		Type:        types.ConnectorTypeAtlassian,
+		Credentials: cfg.Credentials,
+		Settings: map[string]interface{}{
+			"base_url": cfg.Settings["base_url"],
+			"products": []string{"jira"},
+		},
+		ResourceIDs: []string{
+			"confluence:page:ENG:101",
+			"jira:project:PROJ:requirements",
+		},
+	}
+	items, err := connector.FetchAll(context.Background(), selected, selected.ResourceIDs)
+	if err != nil {
+		t.Fatalf("FetchAll: %v", err)
+	}
+	if len(items) != 2 {
+		t.Fatalf("items = %d, want 2 Jira issues: %+v", len(items), items)
+	}
+	for _, item := range items {
+		if item.Metadata["source"] != "jira" {
+			t.Fatalf("unselected Confluence resource was synced: %+v", item)
+		}
+	}
+}

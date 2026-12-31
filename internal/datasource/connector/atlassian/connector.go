@@ -46,8 +46,9 @@ func (c *Connector) configured(ds *types.DataSourceConfig) (*client, config, err
 	return cli, cfg, nil
 }
 
-// ValidateCredentials checks that the site is reachable and the PAT can access
-// both Confluence and Jira.
+// ValidateCredentials checks the site reachability and PAT access for each
+// selected product. Confluence and Jira apply their own IP restriction
+// policies, so one product's check is never a precondition for the other.
 func (c *Connector) ValidateCredentials(ctx context.Context, ds *types.DataSourceConfig) error {
 	cli, _, err := c.configured(ds)
 	if err != nil {
@@ -57,15 +58,19 @@ func (c *Connector) ValidateCredentials(ctx context.Context, ds *types.DataSourc
 }
 
 func verifyAtlassianAccess(ctx context.Context, cli *client) error {
-	confluenceErr := cli.pingConfluence(ctx)
-	jiraErr := cli.pingJira(ctx)
-	switch {
-	case confluenceErr != nil && jiraErr != nil:
-		return fmt.Errorf("atlassian connection failed: confluence: %v; jira: %v", confluenceErr, jiraErr)
-	case confluenceErr != nil:
-		return fmt.Errorf("confluence connection failed: %w", confluenceErr)
-	case jiraErr != nil:
-		return fmt.Errorf("jira connection failed: %w", jiraErr)
+	var failures []string
+	if cli.cfg.confluenceEnabled() {
+		if err := cli.pingConfluence(ctx); err != nil {
+			failures = append(failures, fmt.Sprintf("confluence connection failed: %v", err))
+		}
+	}
+	if cli.cfg.jiraEnabled() {
+		if err := cli.pingJira(ctx); err != nil {
+			failures = append(failures, fmt.Sprintf("jira connection failed: %v", err))
+		}
+	}
+	if len(failures) > 0 {
+		return errors.New(strings.Join(failures, "; "))
 	}
 	return nil
 }
@@ -101,8 +106,14 @@ func (c *Connector) ListResources(
 	}
 	switch {
 	case strings.HasPrefix(parentID, confluenceSpacePrefix):
+		if !cli.cfg.confluenceEnabled() {
+			return []types.Resource{}, nil
+		}
 		return listConfluenceSpaceResources(ctx, cli, parentID)
 	case strings.HasPrefix(parentID, jiraProjectPrefix):
+		if !cli.cfg.jiraEnabled() {
+			return []types.Resource{}, nil
+		}
 		return listJiraProjectResources(ctx, cli, parentID)
 	case strings.HasPrefix(parentID, confluencePagePrefix):
 		return []types.Resource{}, nil
@@ -113,45 +124,52 @@ func (c *Connector) ListResources(
 
 func listRootResources(ctx context.Context, cli *client) ([]types.Resource, error) {
 	var out []types.Resource
-	spaces, spaceErr := cli.confluenceSpaces(ctx)
-	if spaceErr != nil {
-		logger.Warnf(ctx, "[Atlassian] list Confluence spaces failed: %v", spaceErr)
-	} else {
-		for _, s := range spaces {
-			if s.Key == "" {
-				continue
+	var spaceErr, projectErr error
+	if cli.cfg.confluenceEnabled() {
+		var spaces []confluenceSpace
+		spaces, spaceErr = cli.confluenceSpaces(ctx)
+		if spaceErr != nil {
+			logger.Warnf(ctx, "[Atlassian] list Confluence spaces failed: %v", spaceErr)
+		} else {
+			for _, s := range spaces {
+				if s.Key == "" {
+					continue
+				}
+				resourceURL := ""
+				if s.Links.WebUI != "" {
+					resourceURL = absoluteLink(cli.cfg.baseURL, s.Links.WebUI)
+				}
+				out = append(out, types.Resource{
+					ExternalID:  confluenceSpacePrefix + s.Key,
+					Name:        s.Name,
+					Type:        "confluence_space",
+					URL:         resourceURL,
+					HasChildren: true,
+					Metadata:    map[string]interface{}{"space_key": s.Key, "space_id": s.ID},
+				})
 			}
-			resourceURL := ""
-			if s.Links.WebUI != "" {
-				resourceURL = absoluteLink(cli.cfg.baseURL, s.Links.WebUI)
-			}
-			out = append(out, types.Resource{
-				ExternalID:  confluenceSpacePrefix + s.Key,
-				Name:        s.Name,
-				Type:        "confluence_space",
-				URL:         resourceURL,
-				HasChildren: true,
-				Metadata:    map[string]interface{}{"space_key": s.Key, "space_id": s.ID},
-			})
 		}
 	}
-	projects, projectErr := cli.jiraProjects(ctx)
-	if projectErr != nil {
-		logger.Warnf(ctx, "[Atlassian] list Jira projects failed: %v", projectErr)
-	} else {
-		for _, p := range projects {
-			if p.Key == "" {
-				continue
+	if cli.cfg.jiraEnabled() {
+		var projects []jiraProject
+		projects, projectErr = cli.jiraProjectsInScope(ctx, cli.cfg.jql)
+		if projectErr != nil {
+			logger.Warnf(ctx, "[Atlassian] list Jira projects failed: %v", projectErr)
+		} else {
+			for _, p := range projects {
+				if p.Key == "" {
+					continue
+				}
+				out = append(out, types.Resource{
+					ExternalID:  jiraProjectPrefix + p.Key,
+					Name:        p.Name,
+					Type:        "jira_project",
+					Description: p.Key,
+					URL:         cli.cfg.baseURL + "/browse/" + p.Key,
+					HasChildren: true,
+					Metadata:    map[string]interface{}{"project_key": p.Key, "project_id": p.ID},
+				})
 			}
-			out = append(out, types.Resource{
-				ExternalID:  jiraProjectPrefix + p.Key,
-				Name:        p.Name,
-				Type:        "jira_project",
-				Description: p.Key,
-				URL:         cli.cfg.baseURL + "/browse/" + p.Key,
-				HasChildren: true,
-				Metadata:    map[string]interface{}{"project_key": p.Key, "project_id": p.ID},
-			})
 		}
 	}
 	if spaceErr != nil && projectErr != nil {
@@ -347,6 +365,12 @@ func (c *Connector) streamItems(
 		if err != nil {
 			return nil, err
 		}
+		if ref.isConfluence() && !cli.cfg.confluenceEnabled() {
+			continue
+		}
+		if !ref.isConfluence() && !cli.cfg.jiraEnabled() {
+			continue
+		}
 		switch ref.kind {
 		case resourceConfluencePage:
 			content, err := cli.confluencePage(ctx, ref.pageID)
@@ -387,7 +411,7 @@ func (c *Connector) streamItems(
 				kinds = []resourceKind{resourceJiraRequirements, resourceJiraDefects}
 			}
 			for _, kind := range kinds {
-				issues, err := cli.jiraSearchIssues(ctx, jqlForProject(ref.projectKey, kind))
+				issues, err := cli.jiraSearchIssues(ctx, jiraSearchJQL(ref.projectKey, kind, cli.cfg.jql))
 				if err != nil {
 					return nil, fmt.Errorf("search Jira %s in project %s: %w", kindLabel(kind), ref.projectKey, err)
 				}

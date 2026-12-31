@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/handler/dto"
@@ -12,6 +13,14 @@ import (
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/gin-gonic/gin"
 )
+
+// resourceSettingService is an optional extension for connectors whose resource
+// listing depends on request-scoped settings (Atlassian product selection / JQL).
+type resourceSettingService interface {
+	ListAvailableResourcesWithSettings(
+		ctx context.Context, dsID, parentID string, settings map[string]interface{},
+	) ([]types.Resource, error)
+}
 
 // DataSourceHandler handles HTTP requests for data source management
 type DataSourceHandler struct {
@@ -404,7 +413,16 @@ func (h *DataSourceHandler) ListAvailableResources(c *gin.Context) {
 		}
 		resources, next, err = h.service.ListAvailableResourcesPage(ctx, id, parentID, cursor, pageSize)
 	} else {
-		resources, err = h.service.ListAvailableResources(ctx, id, parentID)
+		settings := resourceSettingOverrides(c)
+		if len(settings) > 0 {
+			if extended, ok := h.service.(resourceSettingService); ok {
+				resources, err = extended.ListAvailableResourcesWithSettings(ctx, id, parentID, settings)
+			} else {
+				resources, err = h.service.ListAvailableResources(ctx, id, parentID)
+			}
+		} else {
+			resources, err = h.service.ListAvailableResources(ctx, id, parentID)
+		}
 	}
 	if err != nil {
 		dataSourceRequestError(c, err, "Could not list resources; check the saved data source connection.")
@@ -422,6 +440,25 @@ func (h *DataSourceHandler) ListAvailableResources(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, resources)
+}
+
+func resourceSettingOverrides(c *gin.Context) map[string]interface{} {
+	settings := map[string]interface{}{}
+	if products := c.Query("products"); products != "" {
+		var values []string
+		for _, product := range strings.Split(products, ",") {
+			if trimmed := strings.TrimSpace(product); trimmed != "" {
+				values = append(values, trimmed)
+			}
+		}
+		if len(values) > 0 {
+			settings["products"] = values
+		}
+	}
+	if jql := strings.TrimSpace(c.Query("jql")); jql != "" {
+		settings["jql"] = jql
+	}
+	return settings
 }
 
 // @Summary Resolve resource ancestors

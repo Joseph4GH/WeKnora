@@ -128,6 +128,13 @@ func (c *client) jiraProjects(ctx context.Context) ([]jiraProject, error) {
 }
 
 func jqlForProject(projectKey string, kind resourceKind) string {
+	return jiraSearchJQL(projectKey, kind, "")
+}
+
+// jiraSearchJQL builds the sync query for one Jira resource group. A user
+// supplied JQL scope is ANDed into the query so the imported issues stay within
+// the same range used to load the selectable projects.
+func jiraSearchJQL(projectKey string, kind resourceKind, scope string) string {
 	var condition string
 	switch kind {
 	case resourceJiraDefects:
@@ -135,7 +142,49 @@ func jqlForProject(projectKey string, kind resourceKind) string {
 	default:
 		condition = jiraRequirementJQL
 	}
-	return fmt.Sprintf(`project = "%s" AND %s ORDER BY updated ASC`, escapeJQLString(projectKey), condition)
+	jql := fmt.Sprintf(`project = "%s" AND %s`, escapeJQLString(projectKey), condition)
+	scope = stripJQLOrderBy(strings.TrimSpace(scope))
+	if scope != "" {
+		jql += " AND (" + scope + ")"
+	}
+	return jql + " ORDER BY updated ASC"
+}
+
+func stripJQLOrderBy(jql string) string {
+	if idx := strings.Index(strings.ToLower(jql), " order by "); idx >= 0 {
+		return strings.TrimSpace(jql[:idx])
+	}
+	return jql
+}
+
+// jiraProjectsInScope narrows the listed Jira projects to those referenced by
+// issues matching a user supplied JQL. An empty JQL keeps the full project list.
+func (c *client) jiraProjectsInScope(ctx context.Context, jql string) ([]jiraProject, error) {
+	jql = strings.TrimSpace(jql)
+	if jql == "" {
+		return c.jiraProjects(ctx)
+	}
+	issues, err := c.jiraSearchIssues(ctx, jql)
+	if err != nil {
+		return nil, fmt.Errorf("apply Jira JQL scope: %w", err)
+	}
+	keys := map[string]bool{}
+	for i := range issues {
+		if idx := strings.Index(issues[i].Key, "-"); idx > 0 {
+			keys[issues[i].Key[:idx]] = true
+		}
+	}
+	projects, err := c.jiraProjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var scoped []jiraProject
+	for _, project := range projects {
+		if keys[project.Key] {
+			scoped = append(scoped, project)
+		}
+	}
+	return scoped, nil
 }
 
 func escapeJQLString(value string) string {

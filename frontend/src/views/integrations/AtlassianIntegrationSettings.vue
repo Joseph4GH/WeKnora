@@ -77,6 +77,27 @@
             :disabled="saving || testing"
           />
         </div>
+
+        <div class="form-item form-item--products">
+          <span class="form-label">{{ t('integrations.atlassian.productsLabel') }}</span>
+          <div class="product-checkboxes">
+            <t-checkbox
+              :checked="selectedProducts.includes('confluence')"
+              :disabled="saving || testing"
+              @change="(checked: boolean) => toggleProduct('confluence', checked)"
+            >
+              Confluence
+            </t-checkbox>
+            <t-checkbox
+              :checked="selectedProducts.includes('jira')"
+              :disabled="saving || testing"
+              @change="(checked: boolean) => toggleProduct('jira', checked)"
+            >
+              Jira
+            </t-checkbox>
+          </div>
+          <p class="form-hint">{{ t('integrations.atlassian.productsHint') }}</p>
+        </div>
       </div>
 
       <div class="action-row">
@@ -113,15 +134,29 @@
           <h3>{{ t('integrations.atlassian.resourcesTitle') }}</h3>
           <p class="atlassian-card__hint">{{ t('integrations.atlassian.resourcesHint') }}</p>
         </div>
-        <t-button
-          size="small"
-          variant="outline"
-          :loading="loadingResources"
-          :disabled="!canLoadResources"
-          @click="loadResources"
-        >
-          {{ resourcesLoaded ? t('integrations.atlassian.refreshResources') : t('integrations.atlassian.loadResources') }}
-        </t-button>
+        <div class="resources-head__actions">
+          <div v-if="jiraOnly" class="jql-input">
+            <label class="form-label" for="atlassian-jql">{{ t('integrations.atlassian.jqlLabel') }}</label>
+            <t-input
+              id="atlassian-jql"
+              v-model="jql"
+              :placeholder="t('integrations.atlassian.jqlPlaceholder')"
+              clearable
+              :disabled="loadingResources"
+              @change="handleJqlChange"
+            />
+            <p class="form-hint">{{ t('integrations.atlassian.jqlHint') }}</p>
+          </div>
+          <t-button
+            size="small"
+            variant="outline"
+            :loading="loadingResources"
+            :disabled="!canLoadResources"
+            @click="loadResources"
+          >
+            {{ resourcesLoaded ? t('integrations.atlassian.refreshResources') : t('integrations.atlassian.loadResources') }}
+          </t-button>
+        </div>
       </div>
 
       <div v-if="!resourcesLoaded" class="empty-hint">
@@ -314,6 +349,7 @@ const { t } = useI18n()
 
 const DEFAULT_SITE_URL = 'https://honeywell.atlassian.net'
 const DEFAULT_SYNC_SCHEDULE = '0 0 */6 * * *'
+const DEFAULT_PRODUCTS = ['confluence', 'jira']
 const DATASOURCE_NAME = 'Atlassian (Confluence + Jira)'
 const POLL_INTERVAL_MS = 2000
 
@@ -325,6 +361,61 @@ const siteUrl = ref(DEFAULT_SITE_URL)
 const pat = ref('')
 const email = ref('')
 const syncSchedule = ref(DEFAULT_SYNC_SCHEDULE)
+const selectedProducts = ref<string[]>([...DEFAULT_PRODUCTS])
+const jql = ref('')
+
+// Confluence and Jira apply their own IP restriction policies. Only the
+// checked products take part in connection checks, resource listing and sync,
+// so a blocked Confluence allowlist cannot prevent a Jira-only integration.
+const jiraOnly = computed(() =>
+  selectedProducts.value.length === 1 && selectedProducts.value[0] === 'jira',
+)
+
+function handleJqlChange() {
+  testResult.value = ''
+  testError.value = ''
+  resetResources()
+}
+
+function effectiveJql(): string {
+  return jiraOnly.value ? jql.value.trim() : ''
+}
+
+function resourceSettings(): { products: string[]; jql?: string } {
+  const settings: { products: string[]; jql?: string } = { products: [...selectedProducts.value] }
+  const scope = effectiveJql()
+  if (scope) settings.jql = scope
+  return settings
+}
+
+function connectionSettings(): Record<string, unknown> {
+  const settings: Record<string, unknown> = {
+    base_url: normalizedSiteUrl(),
+    email: email.value.trim(),
+    products: [...selectedProducts.value],
+  }
+  const scope = effectiveJql()
+  if (scope) settings.jql = scope
+  return settings
+}
+
+function toggleProduct(product: string, checked: boolean) {
+  if (checked) {
+    if (!selectedProducts.value.includes(product)) {
+      selectedProducts.value = [...selectedProducts.value, product]
+    }
+  } else {
+    if (selectedProducts.value.length === 1) {
+      MessagePlugin.warning(t('integrations.atlassian.productRequired'))
+      selectedProducts.value = [...selectedProducts.value]
+      return
+    }
+    selectedProducts.value = selectedProducts.value.filter((item) => item !== product)
+  }
+  testResult.value = ''
+  testError.value = ''
+  resetResources()
+}
 
 // Reuse the same schedule presets and datasource i18n keys as the generic
 // data source editor so the Atlassian panel persists the standard
@@ -364,15 +455,15 @@ const latestLog = computed(() => activeDataSource.value?.latest_sync_log || null
 const syncRunning = computed(() => latestLog.value?.status === 'running')
 
 const canTest = computed(() =>
-  selectedKbId.value !== '' && siteUrl.value.trim() !== '' &&
+  selectedKbId.value !== '' && siteUrl.value.trim() !== '' && selectedProducts.value.length > 0 &&
   (pat.value.trim() !== '' || Boolean(activeDataSource.value)) && !testing.value,
 )
 const canSaveConnection = computed(() =>
-  selectedKbId.value !== '' && siteUrl.value.trim() !== '' &&
+  selectedKbId.value !== '' && siteUrl.value.trim() !== '' && selectedProducts.value.length > 0 &&
   (pat.value.trim() !== '' || Boolean(activeDataSource.value)) && !saving.value && !testing.value,
 )
 const canLoadResources = computed(() =>
-  selectedKbId.value !== '' && siteUrl.value.trim() !== '' &&
+  selectedKbId.value !== '' && siteUrl.value.trim() !== '' && selectedProducts.value.length > 0 &&
   (pat.value.trim() !== '' || Boolean(activeDataSource.value)) && !loadingResources.value,
 )
 const canSubmitSelection = computed(() =>
@@ -548,6 +639,8 @@ async function handleKbChange() {
   pat.value = ''
   email.value = ''
   syncSchedule.value = DEFAULT_SYNC_SCHEDULE
+  selectedProducts.value = [...DEFAULT_PRODUCTS]
+  jql.value = ''
   resetResources()
 
   const kbId = selectedKbId.value
@@ -567,6 +660,13 @@ async function handleKbChange() {
     syncSchedule.value = typeof ds.sync_schedule === 'string' && ds.sync_schedule
       ? ds.sync_schedule
       : DEFAULT_SYNC_SCHEDULE
+    if (Array.isArray(settings.products)) {
+      const saved = settings.products.filter((item: unknown): item is string =>
+        typeof item === 'string' && (item === 'confluence' || item === 'jira'),
+      )
+      if (saved.length > 0) selectedProducts.value = [...new Set(saved)]
+    }
+    jql.value = typeof settings.jql === 'string' ? settings.jql : ''
     selectedIds.value = Array.isArray(ds.config?.resource_ids) ? [...ds.config!.resource_ids] : []
     if (selectedIds.value.length > 0) {
       await loadResources()
@@ -614,6 +714,8 @@ async function testConnection() {
         base_url: normalizedSiteUrl(),
         pat: pat.value.trim(),
         email: email.value.trim(),
+        products: [...selectedProducts.value],
+        jql: effectiveJql(),
       })
     } else if (activeDataSource.value) {
       await validateConnection(activeDataSource.value.id, 'atlassian')
@@ -641,7 +743,7 @@ async function createDraftDataSource(): Promise<DataSource> {
     config: {
       type: 'atlassian',
       credentials: { pat: pat.value.trim() },
-      settings: { base_url: site, email: email.value.trim() },
+      settings: connectionSettings(),
       resource_ids: [],
     },
     sync_schedule: syncSchedule.value || DEFAULT_SYNC_SCHEDULE,
@@ -690,7 +792,7 @@ async function saveConnection() {
       config: {
         type: 'atlassian',
         resource_ids: [...selectedIds.value],
-        settings: { base_url: site, email: email.value.trim() },
+        settings: connectionSettings(),
       },
       sync_schedule: syncSchedule.value || ds.sync_schedule || DEFAULT_SYNC_SCHEDULE,
       sync_mode: ds.sync_mode || 'incremental',
@@ -720,7 +822,7 @@ async function loadResources() {
   loadingResources.value = true
   try {
     const ds = activeDataSource.value || await createDraftDataSource()
-    const list = unwrapList<Resource>(await listResources(ds.id))
+    const list = unwrapList<Resource>(await listResources(ds.id, undefined, resourceSettings()))
     rootResources.value = list
     resourcesLoaded.value = true
 
@@ -751,7 +853,7 @@ async function loadChildren(resource: Resource, silent = false) {
   expandedMap.value = { ...expandedMap.value, [id]: true }
   loadingChildren.value = { ...loadingChildren.value, [id]: true }
   try {
-    const list = unwrapList<Resource>(await listResources(ds.id, id))
+    const list = unwrapList<Resource>(await listResources(ds.id, id, resourceSettings()))
     childrenMap.value = { ...childrenMap.value, [id]: list }
   } catch (error) {
     expandedMap.value = { ...expandedMap.value, [id]: false }
@@ -794,7 +896,7 @@ async function saveResources(triggerSyncAfter: boolean) {
       config: {
         type: 'atlassian',
         resource_ids: [...selectedIds.value],
-        settings: { base_url: site, email: email.value.trim() },
+        settings: connectionSettings(),
       },
       sync_schedule: syncSchedule.value || ds.sync_schedule || DEFAULT_SYNC_SCHEDULE,
       sync_mode: ds.sync_mode || 'incremental',
@@ -931,6 +1033,32 @@ onBeforeUnmount(() => {
 
   &--warning {
     color: var(--td-warning-color);
+  }
+}
+
+.product-checkboxes {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-height: 32px;
+}
+
+.resources-head__actions {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.jql-input {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 260px;
+
+  .form-hint {
+    margin: 0;
   }
 }
 

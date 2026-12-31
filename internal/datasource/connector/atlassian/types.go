@@ -20,9 +20,96 @@ type config struct {
 	// email is optional. When set the PAT is sent as a Cloud API token with
 	// HTTP Basic auth; otherwise it is sent as a Bearer personal access token.
 	email string
+	// products holds the selected Atlassian products. Connection checks,
+	// resource listing and syncing never touch a product that is not selected,
+	// so Confluence's IP allowlist cannot block a Jira-only integration (and
+	// vice versa).
+	products []string
+	// jql optionally narrows the Jira projects exposed by resource listing and
+	// the issues fetched during a sync.
+	jql string
 }
 
+const (
+	productConfluence = "confluence"
+	productJira       = "jira"
+)
+
 func (c config) hasEmail() bool { return c.email != "" }
+
+func (c config) confluenceEnabled() bool { return hasProduct(c.products, productConfluence) }
+
+func (c config) jiraEnabled() bool { return hasProduct(c.products, productJira) }
+
+func hasProduct(products []string, product string) bool {
+	for _, p := range products {
+		if p == product {
+			return true
+		}
+	}
+	return false
+}
+
+// configValue reads a non-array setting with settings taking precedence over
+// credentials, matching publicConfigValue's precedence rules.
+func configValue(ds *types.DataSourceConfig, name string) (interface{}, bool) {
+	if ds == nil {
+		return nil, false
+	}
+	if v, ok := ds.Settings[name]; ok {
+		return v, true
+	}
+	if v, ok := ds.Credentials[name]; ok {
+		return v, true
+	}
+	return nil, false
+}
+
+// productSelection reads the optional products setting. Configs created before
+// this setting existed keep the original Confluence + Jira behaviour. An
+// explicitly empty or unknown-only selection is rejected so an integration can
+// never be saved without a product to sync.
+func productSelection(ds *types.DataSourceConfig) ([]string, error) {
+	raw, present := configValue(ds, "products")
+	if !present || raw == nil {
+		return []string{productConfluence, productJira}, nil
+	}
+	var values []string
+	switch v := raw.(type) {
+	case []string:
+		values = v
+	case []interface{}:
+		for _, item := range v {
+			if s, ok := item.(string); ok {
+				values = append(values, s)
+			}
+		}
+	case string:
+		for _, item := range strings.Split(v, ",") {
+			values = append(values, strings.TrimSpace(item))
+		}
+	default:
+		return nil, fmt.Errorf("%w: products must be a list of Confluence or Jira", datasource.ErrInvalidConfig)
+	}
+	var selected []string
+	for _, value := range values {
+		value = strings.ToLower(strings.TrimSpace(value))
+		switch value {
+		case productConfluence:
+			if !hasProduct(selected, productConfluence) {
+				selected = append(selected, productConfluence)
+			}
+		case productJira:
+			if !hasProduct(selected, productJira) {
+				selected = append(selected, productJira)
+			}
+		}
+	}
+	if len(selected) == 0 {
+		return nil, fmt.Errorf("%w: select at least one Atlassian product", datasource.ErrInvalidConfig)
+	}
+	return selected, nil
+}
 
 // publicConfigValue reads non-secret fields. Settings win over credentials so
 // edits to the site URL or email take effect without replacing the PAT; the
@@ -65,7 +152,13 @@ func parseConfig(ds *types.DataSourceConfig) (config, error) {
 	cfg := config{
 		baseURL: publicConfigValue(ds, "base_url"),
 		email:   publicConfigValue(ds, "email"),
+		jql:     publicConfigValue(ds, "jql"),
 	}
+	products, err := productSelection(ds)
+	if err != nil {
+		return config{}, err
+	}
+	cfg.products = products
 	cfg.pat = secretConfigValue(ds, "pat")
 	if cfg.pat == "" {
 		cfg.pat = secretConfigValue(ds, "api_token")
