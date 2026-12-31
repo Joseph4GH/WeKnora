@@ -507,6 +507,8 @@ export default {
       sourceLabel: '모델 소스',
       sourceLocal: 'Ollama',
       sourceRemote: 'API',
+      ollamaServiceLabel: 'Ollama 서비스 주소',
+      ollamaRerankHint: '재순위 요청은 이 서비스의 /api/rerank(또는 /v1/rerank)로 전송됩니다. 재순위를 지원하는 로컬 모델을 선택하세요. 주소는 서버의 OLLAMA_BASE_URL 설정을 사용합니다.',
       baseUrlLabel: 'Base URL',
       displayNameLabel: '표시 이름 (선택)',
       displayNamePlaceholder: '예: 고객지원 QA 모델',

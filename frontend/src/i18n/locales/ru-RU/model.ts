@@ -507,6 +507,8 @@ export default {
       sourceLabel: 'Источник модели',
       sourceLocal: 'Ollama',
       sourceRemote: 'API',
+      ollamaServiceLabel: 'Адрес сервиса Ollama',
+      ollamaRerankHint: 'Запросы rerank отправляются на /api/rerank (или /v1/rerank) этого сервиса. Выберите локальную модель с поддержкой rerank; адрес задаётся переменной OLLAMA_BASE_URL на сервере.',
       baseUrlLabel: 'Base URL',
       displayNameLabel: 'Отображаемое имя (опционально)',
       displayNamePlaceholder: 'например: модель поддержки',

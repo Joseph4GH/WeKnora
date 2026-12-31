@@ -7,9 +7,9 @@
     :confirm-disabled="formData.provider === 'weknoracloud' && wkcCredentialState !== 'configured'"
     @update:visible="(v: boolean) => dialogVisible = v" @confirm="handleConfirm" @cancel="handleCancel">
 
-    <template v-if="formData.source === 'remote'" #footer-left>
+    <template v-if="canTestConnection" #footer-left>
       <t-button variant="outline" @click="checkRemoteAPI" :loading="checking"
-        :disabled="saving || !formData.modelName || (!formData.baseUrl && formData.provider !== 'weknoracloud') || (formData.provider === 'weknoracloud' && wkcCredentialState !== 'configured')">
+        :disabled="saving || !formData.modelName || (formData.source === 'remote' && ((!formData.baseUrl && formData.provider !== 'weknoracloud') || (formData.provider === 'weknoracloud' && wkcCredentialState !== 'configured')))">
         <template #icon>
           <t-icon v-if="!checking && remoteChecked && remoteAvailable" name="check-circle-filled"
             class="status-icon available" />
@@ -28,7 +28,7 @@
         <strong>{{ $t('modelSettings.toasts.saveFailed') }}</strong>
         <div class="connection-result__details" tabindex="0">{{ saveError }}</div>
       </div>
-      <div v-if="formData.source === 'remote'" class="connection-feedback" aria-live="polite">
+      <div v-if="canTestConnection" class="connection-feedback" aria-live="polite">
         <p class="connection-hint">{{ $t(isEdit ? 'model.editor.testDraftEditHint' : 'model.editor.testDraftHint') }}</p>
         <p v-if="remoteStale" class="connection-hint">{{ $t('model.editor.testStale') }}</p>
         <div v-if="remoteChecked && !remoteAvailable" class="connection-result error">
@@ -93,7 +93,6 @@
               <span class="source-option__label">{{ $t('model.editor.sourceRemote') }}</span>
             </button>
             <button
-              v-if="activeModelType !== 'rerank'"
               type="button"
               class="source-option"
               :class="{ 'is-active': formData.source === 'local', 'is-disabled': ollamaServiceStatus === false }"
@@ -161,6 +160,19 @@
               {{ $t('model.editor.refreshList') }}
             </t-button>
           </div>
+        </div>
+      </section>
+
+      <!--
+        Ollama 本地 ReRank 的接入配置：服务地址来自服务端 Ollama 配置（只读），
+        重排请求发往该服务的 /api/rerank（或 /v1/rerank）兼容端点。
+      -->
+      <section v-if="formData.source === 'local' && activeModelType === 'rerank'" class="setting-drawer__section">
+        <h4 class="setting-drawer__section-title">{{ $t('model.editor.sectionProvider') }}</h4>
+        <div class="form-item">
+          <label class="form-label">{{ $t('model.editor.ollamaServiceLabel') }}</label>
+          <t-input :model-value="ollamaServiceBaseUrl" readonly placeholder="http://localhost:11434" />
+          <p class="form-desc">{{ $t('model.editor.ollamaRerankHint') }}</p>
         </div>
       </section>
 
@@ -1399,6 +1411,8 @@ let downloadInterval: any = null
 // Ollama 服务状态
 const ollamaServiceStatus = ref<boolean | null>(null)
 const checkingOllamaStatus = ref(false)
+/** 服务端 Ollama 配置里实际使用的地址（只读展示，本地 ReRank 请求发往此处）。 */
+const ollamaServiceBaseUrl = ref('')
 
 // WeKnoraCloud 凭证状态
 const wkcCredentialState = ref<'loading' | 'unconfigured' | 'configured' | 'expired'>('loading')
@@ -1452,6 +1466,16 @@ const formData = ref<ModelFormData>({
   customHeaders: [],
   appSecret: '',
 })
+
+/**
+ * A local Ollama rerank row has no Base URL to probe (the server-side Ollama
+ * service decides the endpoint), but it can still be tested with the same
+ * footer button as a remote row. Other local rows are not probed here.
+ */
+const canTestConnection = computed(() =>
+  formData.value.source === 'remote'
+  || (formData.value.source === 'local' && activeModelType.value === 'rerank'),
+)
 
 const rules = computed(() => ({
   modelName: [
@@ -1547,6 +1571,7 @@ const checkOllamaServiceStatus = async () => {
   try {
     const result = await checkOllamaStatus()
     ollamaServiceStatus.value = result.available
+    ollamaServiceBaseUrl.value = result.baseUrl || ''
     console.log('Ollama服务状态检查完成:', result.available)
   } catch (error) {
     console.error('检查Ollama服务状态失败:', error)
@@ -1657,11 +1682,6 @@ const initializeVisibleForm = (val: boolean) => {
       // 同一类型连续两次"新增"打开（中间是点遮罩/ESC 关闭的）→ 保留上次填写
 
       lastOpenedModelId.value = currentId
-
-      // ReRank 模型强制使用 remote 来源（Ollama 不支持 ReRank）
-      if (activeModelType.value === 'rerank') {
-        formData.value.source = 'remote'
-      }
 
       // 如果当前 provider 是 WeKnoraCloud，检查凭证状态
       if (formData.value.provider === 'weknoracloud') {
@@ -2114,7 +2134,8 @@ const buildExtraConfig = (): Record<string, string> => {
 // 检查 Remote API 连接（根据模型类型调用不同的接口）
 const checkRemoteAPI = async () => {
   if (checking.value || saving.value) return
-  if (!formData.value.modelName || (!formData.value.baseUrl && formData.value.provider !== 'weknoracloud')) {
+  const localRerank = formData.value.source === 'local' && activeModelType.value === 'rerank'
+  if (!formData.value.modelName || (!localRerank && !formData.value.baseUrl && formData.value.provider !== 'weknoracloud')) {
     MessagePlugin.warning(t('model.editor.fillModelAndUrl'))
     return
   }
@@ -2197,7 +2218,9 @@ const checkRemoteAPI = async () => {
       case 'rerank':
         result = await checkRerankModel({
           modelName: formData.value.modelName,
-          baseUrl: formData.value.baseUrl || '',
+          baseUrl: localRerank ? '' : (formData.value.baseUrl || ''),
+          // Ollama 本地重排模型由服务端配置的 Ollama 服务提供，无需 Base URL。
+          ...(localRerank ? { source: 'local' as const } : {}),
           apiKey: formData.value.apiKey || '',
           provider: formData.value.provider,
           ...idPayload,

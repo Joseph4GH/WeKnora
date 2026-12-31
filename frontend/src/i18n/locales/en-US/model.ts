@@ -338,6 +338,8 @@ export default {
       sourceLabel: 'Model Source',
       sourceLocal: 'Ollama',
       sourceRemote: 'API',
+      ollamaServiceLabel: 'Ollama service URL',
+      ollamaRerankHint: 'Rerank requests go to /api/rerank (or /v1/rerank) on this service. Select a rerank-capable local model; the URL comes from the server-side OLLAMA_BASE_URL setting.',
       description: {
         chat: 'Configure large language models for conversations',
         embedding: 'Configure embedding models for text vectorization',

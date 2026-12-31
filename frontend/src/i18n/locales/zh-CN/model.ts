@@ -507,6 +507,8 @@ export default {
       sourceLabel: '模型来源',
       sourceLocal: 'Ollama',
       sourceRemote: 'API',
+      ollamaServiceLabel: 'Ollama 服务地址',
+      ollamaRerankHint: '重排请求将发往该服务的 /api/rerank（或 /v1/rerank）端点，请选择支持重排的本地模型；服务地址由服务端 OLLAMA_BASE_URL 配置。',
       baseUrlLabel: 'Base URL',
       displayNameLabel: '显示名称（可选）',
       displayNamePlaceholder: '例如：客服问答模型',

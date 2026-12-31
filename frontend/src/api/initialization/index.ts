@@ -369,7 +369,9 @@ export function testEmbeddingModel(modelConfig: {
 
 export function checkRerankModel(modelConfig: {
     modelName: string;
-    baseUrl: string;
+    /** Ollama 本地重排模型：source=local，Base URL 由服务端 Ollama 配置决定。 */
+    source?: 'local' | 'remote';
+    baseUrl?: string;
     apiKey?: string;
     provider?: string;
     modelId?: string;

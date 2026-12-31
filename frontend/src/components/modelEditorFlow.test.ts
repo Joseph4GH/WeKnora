@@ -1393,3 +1393,65 @@ test('github copilot refreshes with the stored row credential in edit mode', asy
     assert.equal(f.copilotRequests[0].api_key, undefined)
   } finally { f.close() }
 })
+
+test('rerank: Ollama source is selectable and no longer forced back to remote', async () => {
+  const f = await fixture({ type: 'rerank' })
+  try {
+    assert.equal(f.vm.activeModelType, 'rerank')
+    f.vm.formData.source = 'local'
+    await nextTick()
+    assert.equal(f.vm.formData.source, 'local')
+    assert.equal(f.vm.canTestConnection, true)
+    // Other local rows still do not get the connection-test footer button.
+    const chat = await fixture({ type: 'chat' })
+    try {
+      chat.vm.formData.source = 'local'
+      await nextTick()
+      assert.equal(chat.vm.canTestConnection, false)
+    } finally { chat.close() }
+  } finally { f.close() }
+})
+
+test('rerank: local Ollama connection test sends source=local without a Base URL', async () => {
+  const f = await fixture({ type: 'rerank' })
+  try {
+    f.vm.formData.source = 'local'
+    f.vm.formData.modelName = 'qwen3-reranker:0.6b'
+    f.vm.formData.baseUrl = ''
+    await nextTick()
+    await f.vm.checkRemoteAPI()
+    assert.equal(f.requests.length, 1)
+    assert.equal(f.requests[0].source, 'local')
+    assert.equal(f.requests[0].modelName, 'qwen3-reranker:0.6b')
+    assert.equal(f.requests[0].baseUrl, '')
+    assert.equal(f.vm.remoteAvailable, true)
+    assert.equal(f.saves.length, 0, 'a connection test must not save the model')
+  } finally { f.close() }
+})
+
+test('rerank: local Ollama model saves with its source intact', async () => {
+  const f = await fixture({ type: 'rerank' })
+  try {
+    f.vm.formData.source = 'local'
+    f.vm.formData.modelName = 'qwen3-reranker:0.6b'
+    f.vm.formData.baseUrl = ''
+    await nextTick()
+    await f.vm.handleConfirm()
+    assert.equal(f.saves.length, 1)
+    assert.equal(f.saves[0].source, 'local')
+    assert.equal(f.saves[0].modelName, 'qwen3-reranker:0.6b')
+    assert.equal(f.saves[0].modelType, 'rerank')
+    assert.equal(f.props.visible, false)
+  } finally { f.close() }
+})
+
+test('rerank: remote connection tests keep the original payload', async () => {
+  const f = await fixture({ type: 'rerank' })
+  try {
+    await f.vm.checkRemoteAPI()
+    assert.equal(f.requests.length, 1)
+    assert.equal(f.requests[0].source, undefined)
+    assert.equal(f.requests[0].baseUrl, 'https://example.com/v1')
+    assert.equal(f.requests[0].apiKey, 'draft-key')
+  } finally { f.close() }
+})

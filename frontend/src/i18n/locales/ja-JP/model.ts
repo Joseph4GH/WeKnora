@@ -338,6 +338,8 @@ export default {
       sourceLabel: 'モデルのソース',
       sourceLocal: 'Ollama',
       sourceRemote: 'API',
+      ollamaServiceLabel: 'Ollama サービス URL',
+      ollamaRerankHint: '再ランクのリクエストはこのサービスの /api/rerank（または /v1/rerank）に送信されます。再ランク対応のローカルモデルを選択してください。URL はサーバー側の OLLAMA_BASE_URL で設定します。',
       description: {
         chat: '会話用の大規模言語モデルを設定します',
         embedding: 'テキストのベクトル化に使う埋め込みモデルを設定します',

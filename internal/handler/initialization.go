@@ -2384,16 +2384,22 @@ func (h *InitializationHandler) CheckRerankModel(c *gin.Context) {
 		return
 	}
 
-	if req.ModelName == "" || req.BaseURL == "" {
+	// A local (Ollama) rerank row is served by the server-side Ollama service,
+	// so it has no Base URL to validate. Remote rows keep the old requirement
+	// and SSRF check unchanged.
+	localRerank := strings.EqualFold(strings.TrimSpace(req.Source), string(types.ModelSourceLocal))
+	if req.ModelName == "" || (!localRerank && req.BaseURL == "") {
 		logger.Error(ctx, "Model name and base URL are required")
 		c.Error(errors.NewBadRequestError("模型名称和Base URL不能为空"))
 		return
 	}
 
-	if err := utils.ValidateURLForSSRF(req.BaseURL); err != nil {
-		logger.Warnf(ctx, "SSRF validation failed for rerank BaseURL: %v", err)
-		c.Error(errors.NewBadRequestError(utils.FormatSSRFError("Base URL", req.BaseURL, err)))
-		return
+	if !localRerank {
+		if err := utils.ValidateURLForSSRF(req.BaseURL); err != nil {
+			logger.Warnf(ctx, "SSRF validation failed for rerank BaseURL: %v", err)
+			c.Error(errors.NewBadRequestError(utils.FormatSSRFError("Base URL", req.BaseURL, err)))
+			return
+		}
 	}
 
 	model := h.buildTestModel(&req, types.ModelTypeRerank, types.ModelSourceRemote)

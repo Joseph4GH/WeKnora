@@ -168,6 +168,11 @@ func newReranker(config *RerankerConfig) (Reranker, error) {
 	if config == nil {
 		return nil, fmt.Errorf("rerank config is nil")
 	}
+	// Local (Ollama) rerank rows never go through the vendor catalog: their
+	// endpoint is the server-side Ollama service, not a provider's URL.
+	if config.Source == types.ModelSourceLocal {
+		return newOllamaReranker(config)
+	}
 	resolved, err := modelruntime.Resolve(modelruntime.Ref{
 		Provider:  config.Provider,
 		Model:     config.ModelName,
